@@ -15,7 +15,7 @@ all of these commands.
     du                 duf (disk overview) or dust (dir tree)  system du
     top                btop resource monitor                  system top
     ping               prettyping --nolegend animation        system ping
-    ssh                kitten ssh in Kitty terminal           system ssh
+    ssh                kitten ssh for Kitty logins only       system ssh
     rg                 rg --hyperlink-format=kitty            system rg
     mkdir              verbose path-tree display on creation  mkdir -p silently
     bash               XDG bashrc + $SHELL reset on exit      system bash
@@ -58,8 +58,8 @@ point them at the file too, add a rule like this to their global
 instructions (for Claude Code, `~/.claude/CLAUDE.md`):
 
     ## Shadowed commands
-    The user's fish shell shadows common commands: ssh is kitten ssh in
-    Kitty, rm trashes, cp and mv prompt. Before giving a command meant to
+    The user's fish shell shadows common commands: ssh logins use kitten ssh
+    in Kitty, rm trashes, cp and mv prompt. Before giving a command meant to
     be pasted or piped, read ~/.config/fish/docs/command-shadows.json and
     run any shadow with enabled and breaks_scripts both true through its
     bypass (command ssh). Leave the others bare.

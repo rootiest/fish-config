@@ -212,7 +212,7 @@ end
 set -g __help_exempt \
     agy antigravity-ide bash cat cdi cffetch cheat claude clone clonet \
     copy cp docker du dusize fast-cli ffetch gitui gitup jr \
-    joplin less ls mkdir mv ping rawfish rg rm search ssh top \
+    joplin less ls mkdir mv ping rawfish rg rm search top \
     view yt-dlp
 # EXEMPT-B -- invoked by fish, never typed by a user.
 set -a __help_exempt fish_prompt fish_right_prompt fish_mode_prompt \
@@ -248,7 +248,7 @@ function test_every_user_facing_function_has_help
             string match -qr '^\s*#' -- $l; and continue
             set -a body $l
         end
-        if not string match -qr -- '__fish_help_header|_flag_help|h/help|--help' \
+        if not string match -qr -- '__fish_help_header|_flag_help|h/help|--help|__\S+_help\b' \
                 (string join \n -- $body)
             echo "    $name: no -h/--help handling and not in \$__help_exempt"
             set failed 1
@@ -481,7 +481,7 @@ set -g __usage_exempt bkg branch dockup fc mkcd poke \
 # EXEMPT-PASS -- forward their arguments to one other tool, which owns the
 # error (lt hands it to eza, md to marktext).
 set -a __usage_exempt dops lD lsr lss lstree lt ltr lx md p qc spwin tab \
-    zoxide
+    ssh zoxide
 
 function test_usage_errors_exit_2
     # Rule 9: misuse exits 2, so scripts can tell it from a failure. An
