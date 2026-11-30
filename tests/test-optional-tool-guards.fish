@@ -91,6 +91,11 @@ check "--help: exit 0" 0 $status
 check "--help: never runs ssh or kitten" "" (string match -e STUB- -- $help)
 check "--help: wrapper's header" true (contains -- DESCRIPTION $help; and echo true; or echo false)
 check "--help: OpenSSH usage section" true (contains -- "OPENSSH USAGE" $help; and echo true; or echo false)
+# __ssh_help recolours OpenSSH's "usage:" text: the prefix is dropped and
+# only usage lines are kept, so the stub's own output must not leak in.
+set -l page (NO_COLOR=1 __ssh_help)
+check "__ssh_help: exit 0" 0 $status
+check "__ssh_help: non-usage ssh output dropped" "" (string match -e STUB-SSH -- $page)
 ssh >/dev/null 2>&1
 check "bare: exit 255, as OpenSSH" 255 $status
 check "bare: page goes to stderr" "" (string join '' (ssh 2>/dev/null))
