@@ -2610,20 +2610,40 @@ functions). They are active in all interactive sessions.
 
 ### ssh
 
-    Synopsis:  ssh [args...]
+    Synopsis:  ssh [options] destination [command [argument ...]]
+               ssh -h | --help
 
-    Wraps ssh with kitten ssh inside Kitty terminal for better terminal
-    integration (terminfo forwarding, multiplexing, copy/paste support).
-    Falls back to system ssh on
-    other terminals, or when kitten is not installed.
+    Runs interactive logins through kitten ssh inside Kitty, for its
+    terminal integration (terminfo on the far side, shell integration,
+    connection reuse, clipboard). Everything else goes to the system ssh
+    unchanged, because kitten ssh only suits a login on a terminal:
+
+      - a remote command:          ssh host uptime
+      - a non-interactive option:  -N -f -n -T -s -G -V -W -O -Q
+      - stdin that is not a terminal (piped or redirected)
+      - a terminal other than Kitty, or no kitten installed
+
+    -h or --help before the destination prints this page, followed by
+    OpenSSH's own usage. After the destination they belong to the remote
+    command (ssh host ls -h). Run bare, ssh prints the same page on stderr
+    and returns 255, as OpenSSH does.
 
     Arguments:
-      args...  Arguments forwarded to kitten ssh or system ssh
+      options      Any OpenSSH option
+      destination  [user@]host, or ssh://[user@]host[:port]
+      command      Run on the remote host instead of a login shell
+
+    Exit Status:
+      0    -h or --help
+      255  No destination given, or an ssh connection error
+      *    Otherwise, the status of kitten ssh or ssh
 
     Example:
-    ssh user@host
+    ssh user@host               # kitten ssh in Kitty
+    ssh user@host df -h         # system ssh: remote command
+    ssh -N -L 8080:localhost:80 user@host   # system ssh: tunnel only
 
-**Dependencies:** `kitten`
+**Dependencies:** `kitten`, `__ssh_classify`, `__ssh_help`
 
 **Classification:** `bypasses-shadow(ssh)`, `network`
 
@@ -5204,7 +5224,7 @@ all of these commands.
     du                 duf (disk overview) or dust (dir tree)  system du
     top                btop resource monitor                  system top
     ping               prettyping --nolegend animation        system ping
-    ssh                kitten ssh in Kitty terminal           system ssh
+    ssh                kitten ssh for Kitty logins only       system ssh
     rg                 rg --hyperlink-format=kitty            system rg
     mkdir              verbose path-tree display on creation  mkdir -p silently
     bash               XDG bashrc + $SHELL reset on exit      system bash
@@ -5247,8 +5267,8 @@ point them at the file too, add a rule like this to their global
 instructions (for Claude Code, `~/.claude/CLAUDE.md`):
 
     ## Shadowed commands
-    The user's fish shell shadows common commands: ssh is kitten ssh in
-    Kitty, rm trashes, cp and mv prompt. Before giving a command meant to
+    The user's fish shell shadows common commands: ssh logins use kitten ssh
+    in Kitty, rm trashes, cp and mv prompt. Before giving a command meant to
     be pasted or piped, read ~/.config/fish/docs/command-shadows.json and
     run any shadow with enabled and breaks_scripts both true through its
     bypass (command ssh). Leave the others bare.
