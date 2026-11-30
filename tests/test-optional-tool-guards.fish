@@ -19,6 +19,8 @@ set -p fish_function_path $repo_root/functions
 set -l sandbox (path resolve (mktemp -d))
 set -l saved_path $PATH
 set -l saved_term $TERM
+set -g __script_bin (command -s script)
+set -g __fish_bin (status fish-path)
 
 # Empty PATH: none of kitten, fzf, curl, tmux, yt-dlp, bat resolve.
 mkdir -p $sandbox/empty
@@ -46,13 +48,53 @@ check "no kitten: system ssh runs" "STUB-SSH user@host" (ssh user@host 2>&1)
 ssh user@host >/dev/null 2>&1
 check "no kitten: exit status is ssh's" 0 $status
 
+# kitten ssh refuses piped stdin, so a login only reaches it from a real
+# terminal. `script` supplies one; it is resolved before PATH is sandboxed.
 set -gx PATH $sandbox/kitten $sandbox/stub
-check "kitten present: kitten ssh still used" "STUB-KITTEN ssh user@host" (ssh user@host 2>&1)
+if set -q __script_bin[1]
+    set -l got ($__script_bin -qec "$__fish_bin --no-config -c 'set -p fish_function_path $repo_root/functions; ssh user@host'" /dev/null | string trim -r -c \r)
+    check "kitten present, terminal stdin: kitten ssh used for a login" "STUB-KITTEN ssh user@host" "$got"
+    set got ($__script_bin -qec "$__fish_bin --no-config -c 'set -p fish_function_path $repo_root/functions; ssh user@host uptime'" /dev/null | string trim -r -c \r)
+    check "kitten present, terminal stdin: remote command uses system ssh" "STUB-SSH user@host uptime" "$got"
+end
+check "kitten present, piped stdin: system ssh runs" "STUB-SSH user@host" (echo | ssh user@host 2>&1)
+check "kitten present: remote command uses system ssh" "STUB-SSH user@host ls -h" (ssh user@host ls -h </dev/null 2>&1)
+check "kitten present: -N tunnel uses system ssh" "STUB-SSH -N -L 1:a:2 user@host" (ssh -N -L 1:a:2 user@host </dev/null 2>&1)
+check "kitten present: -V reaches system ssh" "STUB-SSH -V" (ssh -V 2>&1)
 set -gx PATH $sandbox/stub
 
 set -gx TERM xterm-256color
 check "non-kitty TERM: system ssh runs" "STUB-SSH user@host" (ssh user@host 2>&1)
 set -gx TERM $saved_term
+
+# ---- ssh: argument classification -------------------------------------------
+section "ssh: __ssh_classify reads OpenSSH arguments"
+
+for case in \
+    'help|' 'help|--help' 'help|-h' 'help|-v --help' \
+    'login|user@host' 'login|-p 2222 user@host' 'login|-p2222 user@host' \
+    'login|-vp 22 host' 'login|-o ControlMaster=no host' 'login|-- host' \
+    'login|-i key -J jump host' 'login|-vvA host' \
+    'plain|host uptime' 'plain|host ls -h' 'plain|host --help' \
+    'plain|-- host cmd' 'plain|-N -L 1:a:2 host' 'plain|-f host' \
+    'plain|-T host' 'plain|-V' 'plain|-Q cipher' 'plain|-G host'
+    set -l want (string split -m1 '|' -- $case)
+    check "classify [$want[2]]" $want[1] (__ssh_classify (string split -n ' ' -- $want[2]))
+end
+
+# ---- ssh: help -------------------------------------------------------------
+section "ssh: --help blends the wrapper's page with OpenSSH's usage"
+
+set -gx PATH $sandbox/kitten $sandbox/stub
+set -l help (NO_COLOR=1 ssh --help)
+check "--help: exit 0" 0 $status
+check "--help: never runs ssh or kitten" "" (string match -e STUB- -- $help)
+check "--help: wrapper's header" true (contains -- DESCRIPTION $help; and echo true; or echo false)
+check "--help: OpenSSH usage section" true (contains -- "OPENSSH USAGE" $help; and echo true; or echo false)
+ssh >/dev/null 2>&1
+check "bare: exit 255, as OpenSSH" 255 $status
+check "bare: page goes to stderr" "" (string join '' (ssh 2>/dev/null))
+set -gx PATH $sandbox/stub
 
 # ---- feature functions -----------------------------------------------------
 section "missing tool: one-line stderr message, status 1"

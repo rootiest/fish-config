@@ -22,7 +22,7 @@ mv	mv	-	command mv	-	1	mv -i, with nested-directory auto-collapse	prompts before
 du	du	-	command du	-	1	duf (no path) or dust (path)	different tools with different flags and output
 top	top	-	command top	btop installed	1	btop	btop ignores top's batch flags (-b, -n)
 ping	ping	-	command ping	prettyping installed	1	prettyping --nolegend	animated output that cannot be parsed like ping's
-ssh	ssh	-	command ssh	kitty, kitten installed	1	kitten ssh	refuses piped stdin; adds its own shell integration on the far side
+ssh	ssh	-	command ssh	kitty, kitten installed	1	kitten ssh (interactive logins only)	remote commands, piped stdin and non-interactive flags already go to system ssh, but an ssh_config RemoteCommand or RequestTTY=no still reaches kitten ssh, which adds its own shell integration on the far side
 split	-	-	command split	-	1	terminal pane split (Kitty/WezTerm)	never runs coreutils split; outside Kitty or WezTerm, or with integrations off, it errors
 mkdir	mkdir	-	command mkdir	interactive	0	mkdir -p with a path-tree display	creates parents and prints a tree; any flag runs mkdir -p
 less	less	-	command less	-	0	$PAGER, then ov, less, more, cat	-
