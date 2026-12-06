@@ -21,7 +21,7 @@
 #
 #   Every symlink that resolves into AGENTS/ is replaced by the real file
 #   or directory it points to. When two links share a target (docs/plans
-#   and docs/superpowers/plans), the shallower one receives the content
+#   and docs/superpowers/plans, from older versions), the shallower one receives the content
 #   and the other is removed; a link to a target holding only .gitkeep, a
 #   dangling link, or a link to AGENTS/ itself is removed with nothing put
 #   in its place. Inside a git repository, dangling links are removed even
@@ -557,7 +557,7 @@ function agents-cleanup --description 'undo agents-init: restore real files, arc
         set changed 1
         test $verbose -eq 1; and echo "$c_ok→ Removed AGENTS/$c_reset"
     end
-    # agents-init creates these; drop them only if nothing else lives there.
+    # Older agents-init versions created these; drop them only if nothing else lives there.
     # Also after dropping links with no AGENTS/ left, which empties them too.
     if test $has_agents -eq 1; or set -q drop[1]
         for d in "$root/docs/superpowers" "$root/docs"
