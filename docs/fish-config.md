@@ -2972,8 +2972,9 @@ functions). They are active in all interactive sessions.
 
     Every symlink that resolves into AGENTS/ is replaced by the real file
     or directory it points to. When two links share a target (docs/plans
-    and docs/superpowers/plans), the shallower one receives the content
-    and the other is removed; a link to a target holding only .gitkeep, a
+    and docs/superpowers/plans, from older versions), the shallower one
+    receives the content and the other is removed; a link to a target
+    holding only .gitkeep, a
     dangling link, or a link to AGENTS/ itself is removed with nothing put
     in its place. Inside a git repository, dangling links are removed even
     when AGENTS/ is already gone; outside git with no AGENTS/ the links are
