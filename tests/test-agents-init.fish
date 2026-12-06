@@ -864,5 +864,28 @@ agents-init --silent 2>/dev/null
 popd >/dev/null
 check "hand-written: line outside agents-init blocks kept" true (grep -qxF docs/superpowers $lh/.gitignore; and echo true; or echo false)
 
+echo ""
+echo "== _agents_init_prune_gitignore =="
+
+set -l pg (mktemp -d)
+set -ga TMPDIRS $pg
+set -l hdr '#   ──────────────── Added by agents-init ──────────────────'
+set -l ftr '#   ────────────────────────────────────────────────────────'
+printf '%s\n' user '' $hdr '#   agents-init --agents' AGENTS/ $ftr '' $hdr '#   agents-init --plugins' docs/a docs/b $ftr tail >$pg/.gitignore
+chmod 644 $pg/.gitignore
+set -l pgout (_agents_init_prune_gitignore $pg 'agents-init --plugins' docs/a AGENTS/)
+check "prune: exits 0" 0 $status
+check "prune: reports the change" true (test -n "$pgout"; and echo true; or echo false)
+check "prune: only the named line goes, only from the labelled block" "user||$hdr|#   agents-init --agents|AGENTS/|$ftr||$hdr|#   agents-init --plugins|docs/b|$ftr|tail" (string join '|' -- (string split \n -- (string collect <$pg/.gitignore)))
+check "prune: file mode kept" 644 (stat -c %a $pg/.gitignore)
+_agents_init_prune_gitignore $pg 'agents-init --plugins' docs/b >/dev/null
+check "prune: emptied block goes with its blank line" "user||$hdr|#   agents-init --agents|AGENTS/|$ftr|tail" (string join '|' -- (string split \n -- (string collect <$pg/.gitignore)))
+set -l pgsame (_agents_init_prune_gitignore $pg 'agents-init --plugins' docs/b)
+check "prune: nothing to do prints nothing" "" "$pgsame"
+printf '%s\n' $hdr '#   agents-init --plugins' docs/a >$pg/.gitignore
+_agents_init_prune_gitignore $pg 'agents-init --plugins' docs/a >/dev/null
+check "prune: unterminated block left alone" "$hdr|#   agents-init --plugins|docs/a" (string join '|' -- (string split \n -- (string collect <$pg/.gitignore)))
+check "prune: no temp files left" 1 (count $pg/.gitignore*)
+
 cleanup
 report

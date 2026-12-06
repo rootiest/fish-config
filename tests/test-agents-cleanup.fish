@@ -55,7 +55,8 @@ function fresh_state
 end
 
 # A project with a user .gitignore line, a root and a scoped AGENTS.md,
-# and a real docs/plans -- scaffolded by the real agents-init, so it
+# and a real docs/plans, scaffolded by the real agents-init. The docs/
+# links an older agents-init made are then laid down by hand, so it
 # carries every link shape: root and subdir AGENTS.md, docs/plans (the
 # original location) and docs/superpowers/plans (its duplicate), and
 # docs/superpowers/specs (a .gitkeep-only target).
@@ -69,7 +70,26 @@ function scaffolded_repo
     pushd $d >/dev/null
     agents-init --private --silent 2>/dev/null
     popd >/dev/null
+    legacy_docs_wiring $d
     printf '%s\n' $d
+end
+
+# What the retired agents-init --plugins step left in a project.
+function legacy_docs_wiring --argument-names d
+    mkdir -p $d/AGENTS/plans $d/AGENTS/specs $d/docs/superpowers
+    if test -d $d/docs/plans; and not test -L $d/docs/plans
+        command cp -r $d/docs/plans/. $d/AGENTS/plans/
+        command rm -rf $d/docs/plans
+        ln -s ../AGENTS/plans $d/docs/plans
+    end
+    touch $d/AGENTS/plans/.gitkeep $d/AGENTS/specs/.gitkeep
+    ln -s ../../AGENTS/plans $d/docs/superpowers/plans
+    ln -s ../../AGENTS/specs $d/docs/superpowers/specs
+    printf '\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' '#   ──────────────── Added by agents-init ──────────────────' \
+        '#   agents-init --plugins' docs/superpowers docs/plans docs/specs docs/devlogs \
+        '#   ────────────────────────────────────────────────────────' >>$d/.gitignore
+    git -C $d/AGENTS add -A
+    git -C $d/AGENTS commit -qm legacy
 end
 
 # Content hash of a tree, .git directories excluded: proves a refusal or
