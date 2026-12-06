@@ -70,8 +70,6 @@ symlink into it:
     $PROJECT/AGENTS/
     ├── AGENTS.md         Canonical root agent spec (real file)
     ├── functions/AGENTS.md Canonical spec for functions/, and likewise for any other scoped subdirectory
-    ├── plans/            Superpowers implementation plans
-    ├── specs/            Superpowers design specs
     ├── devlogs/          Agent development logs
     ├── .version          MAJOR.MINOR.PATCH structure version
     └── .agents-tools/    Version-bump script and git hook shims (committed)
@@ -347,24 +345,38 @@ repositories, dot-directories, `node_modules/`, generated-output
 directories, and any directory literally named `AGENTS`.
 
 
-## plans/, specs/, and devlogs/
+## devlogs/ and the retired docs/ wiring
 
-`agents-init --plugins` (the second half of what a bare `agents-init` run
-does) wires up three more directories inside `AGENTS/`: `plans/` and
-`specs/` for the superpowers skills' implementation plans and design
-documents, and `devlogs/` for agent-authored development notes. Real
-content from every legacy location this configuration has ever used for
-these (`docs/plans`, `docs/superpowers/plans`, and an older
-`AGENTS/plugins/` layer from before the sub-repository consolidated them)
-is merged into the canonical `AGENTS/plans` and `AGENTS/specs` on first
-run, and the legacy locations are removed once merged.
+Every `agents-init` run makes sure `AGENTS/devlogs/` exists, with a
+`.gitkeep`, for agent-authored development notes; `agents-vault` backs it
+up (see below).
 
-`docs/superpowers/plans` and `docs/superpowers/specs` are always
-symlinked to their `AGENTS/` counterparts, because the superpowers skills
-expect to find them there by default. `docs/plans`, `docs/specs`, and
-`docs/devlogs` are only created as symlinks when a project already had a
-real directory by that name — nothing forces those paths to exist for a
-project that never used them.
+Older versions also wired up `AGENTS/plans/` and `AGENTS/specs/` for the
+superpowers plugin, symlinked from `docs/superpowers/plans` and
+`docs/superpowers/specs`, plus `docs/plans`, `docs/specs`, and
+`docs/devlogs` in projects that already had those directories, and
+listed those paths in a `.gitignore` block labelled
+`agents-init --plugins`. That wiring is retired. A new project gets none of it, and every run takes apart what an
+older version left:
+
+    Path                     Removed when
+    docs/superpowers/plans   It is a symlink into AGENTS/, whatever the target holds
+    docs/superpowers/specs   Likewise
+    docs/plans, docs/specs,  It is the symlink agents-init made and its AGENTS/
+      docs/devlogs           target holds nothing but .gitkeep
+    docs/superpowers/        It is left completely empty
+    docs/                    It is left completely empty
+
+`AGENTS/plans/` and `AGENTS/specs/` themselves are never touched, so
+anything in them stays in the sub-repository. A `docs/` that holds
+anything else, or a `docs/superpowers/` with files of its own, stays.
+Each line of the `agents-init --plugins` block goes once its path is gone,
+and the whole block with its last line; lines you wrote yourself, outside
+that block, are left alone.
+
+None of this is committed in the project. The removals and the
+`.gitignore` edit show up as ordinary changes, to go into the next commit
+or a commit of their own.
 
 
 ## Opting a project out: agents-cleanup
@@ -379,8 +391,9 @@ stops it from happening again. Run it from anywhere inside the project
 Every symlink that points into `AGENTS/` is replaced by the real file or
 directory it points to, so the project ends up with ordinary files where
 the links were. Where two links shared one directory (`docs/plans` and
-`docs/superpowers/plans`), the shallower one — the location that existed
-before `agents-init` — gets the content and the other link is removed. A
+`docs/superpowers/plans`, in a project an older version set up), the
+shallower one — the location that existed before `agents-init` — gets the
+content and the other link is removed. A
 link to a directory holding nothing but `.gitkeep`, a dangling link, and a
 link to `AGENTS/` itself are simply removed; dangling links go even if you
 already deleted `AGENTS/` by hand. No `CLAUDE.md` is recreated.
@@ -479,8 +492,7 @@ The steps work the same inside and outside a git repository:
 ## The launch lifecycle
 
 The `claude` and `agy` wrapper functions each run `agents-init --quiet`
-(full setup: both the `AGENTS.md` symlink step and the plans/specs/devlogs
-wiring) before launching the real CLI, on every invocation. This is what
+(full setup, including the retired docs/ cleanup above) before launching the real CLI, on every invocation. This is what
 makes the whole system self-healing: a project that has drifted from the
 expected layout — a stale symlink, a newly-added subdirectory's
 instructions not yet adopted, a leftover `CLAUDE.md` — is corrected

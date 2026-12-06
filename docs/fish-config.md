@@ -3075,8 +3075,7 @@ functions). They are active in all interactive sessions.
 
 ### agents-init
 
-    Synopsis:  agents-init [-a | --agents] [-p | --plugins] [-e | --enable]
-                           [--public | --private] [--pull]
+    Synopsis:  agents-init [-e | --enable] [--public | --private] [--pull]
                            [-v | --verbose] [-q | --quiet] [-s | --silent] [-h | --help]
 
     Scaffolds an AGENTS/ sub-repository inside a project directory. Creates
@@ -3139,16 +3138,9 @@ functions). They are active in all interactive sessions.
                                 automatically -- see above)
       <root>/AGENTS.md          → AGENTS/AGENTS.md
       <root>/<subdir>/AGENTS.md → AGENTS/<subdir>/AGENTS.md
-      AGENTS/plans              superpowers plans      (real dir, .gitkeep)
-      AGENTS/specs              superpowers specs      (real dir, .gitkeep)
       AGENTS/devlogs            agent development logs (real dir, .gitkeep)
       AGENTS/.version           MAJOR.MINOR.PATCH structure version (seed 1.0.0)
       AGENTS/.agents-tools/     committed version-bump script + git hook shims
-      docs/superpowers/plans    → ../../AGENTS/plans   (always)
-      docs/superpowers/specs    → ../../AGENTS/specs   (always)
-      docs/plans                → ../AGENTS/plans   (only if docs/plans existed)
-      docs/specs                → ../AGENTS/specs   (only if docs/specs existed)
-      docs/devlogs              → ../AGENTS/devlogs (only if docs/devlogs existed)
 
     No CLAUDE.md survives anywhere in a managed tree: claude-code reads
     AGENTS.md natively when CLAUDE.md is absent, so CLAUDE.md exists here
@@ -3156,9 +3148,20 @@ functions). They are active in all interactive sessions.
     file or leftover symlink) is folded into the AGENTS.md-only shape
     above by _agents_init_sync_instructions.
 
-    plans/ and specs/ are merged from every legacy location (docs/<tgt>,
-    docs/superpowers/<tgt>, and the old AGENTS/plugins/ layout) into the
-    canonical AGENTS/<tgt>; the AGENTS/plugins/ layer is removed.
+    Older versions also wired docs/ to AGENTS/ for the superpowers plugin:
+    docs/superpowers/{plans,specs}, plus docs/plans, docs/specs and
+    docs/devlogs where a project already had them. That wiring is retired
+    and every run takes it apart (see "Retired docs/ wiring" in
+    docs/manual/17-agent-tooling.md):
+      docs/superpowers/<tgt>  removed whenever it is a link into AGENTS/
+      docs/<tgt>              removed when it links to an AGENTS/<tgt> that
+                              holds nothing but .gitkeep
+      docs/superpowers/, docs/  removed only if left completely empty
+    The AGENTS/plans and AGENTS/specs directories themselves, and whatever
+    is in them, are never touched. Each .gitignore line of the old
+    "agents-init --plugins" block goes once its path is gone, and the
+    block with its last line. These project changes are left uncommitted,
+    for the next commit to pick up.
 
     Each AGENTS repo carries a self-contained version bumper wired via
     core.hooksPath: a pre-commit hook bumps AGENTS/.version on every commit
@@ -3173,9 +3176,7 @@ functions). They are active in all interactive sessions.
     Downstream tooling can read AGENTS/.version directly — a changed MINOR
     field signals a structure change.
 
-    With no flags, runs both --agents and --plugins setup; --agents re-runs
-    only the AGENTS.md / symlink step and --plugins only the plans/specs/
-    devlogs wiring step. Managed paths are added to .gitignore. At the end
+    Managed paths are added to .gitignore. At the end
     of every invocation any uncommitted changes inside the sub-repo are
     auto-committed so agent-made edits are captured automatically. Fully
     idempotent: a second run produces no output and no new commits.
@@ -3194,9 +3195,6 @@ functions). They are active in all interactive sessions.
     Called automatically by the claude and agy wrappers on every invocation.
 
     Arguments:
-      -a, --agents   Set up AGENTS/ repo + AGENTS.md symlinks (root and every
-                     discovered subdirectory) only
-      -p, --plugins  Set up AGENTS/ repo + plans/specs/devlogs dirs + docs/ symlinks only
       -e, --enable   Clear the git key agents-cleanup set, then scaffold as
                      normal (refused while .agents-disabled exists)
       --public       New project: scaffold public mode (the default inside git).
@@ -3234,13 +3232,11 @@ functions). They are active in all interactive sessions.
 
     Example:
     agents-init
-    agents-init --agents
-    agents-init --plugins
     agents-init --quiet
     agents-init --public
     agents-init --pull
 
-**Dependencies:** `_agents_init_find`, `_agents_init_sync_instructions`, `_agents_init_sync_public`, `_agents_init_migrate_public`, `_agents_repo_install_tools`, `_agents_repo_sync`, `_agents_init_ensure_gitignore`, `_agents_init_pull`
+**Dependencies:** `_agents_init_find`, `_agents_init_sync_instructions`, `_agents_init_sync_public`, `_agents_init_migrate_public`, `_agents_repo_install_tools`, `_agents_repo_sync`, `_agents_init_ensure_gitignore`, `_agents_init_prune_gitignore`, `_agents_init_pull`
 
 **Classification:** `self-limiting(rm,mkdir,grep)`, `bypasses-shadow(mv)`, `manual-section(17-agent-tooling)`
 
@@ -7114,8 +7110,6 @@ symlink into it:
     $PROJECT/AGENTS/
     ├── AGENTS.md         Canonical root agent spec (real file)
     ├── functions/AGENTS.md Canonical spec for functions/, and likewise for any other scoped subdirectory
-    ├── plans/            Superpowers implementation plans
-    ├── specs/            Superpowers design specs
     ├── devlogs/          Agent development logs
     ├── .version          MAJOR.MINOR.PATCH structure version
     └── .agents-tools/    Version-bump script and git hook shims (committed)
@@ -7391,24 +7385,38 @@ repositories, dot-directories, `node_modules/`, generated-output
 directories, and any directory literally named `AGENTS`.
 
 
-## plans/, specs/, and devlogs/
+## devlogs/ and the retired docs/ wiring
 
-`agents-init --plugins` (the second half of what a bare `agents-init` run
-does) wires up three more directories inside `AGENTS/`: `plans/` and
-`specs/` for the `superpowers` skills' implementation plans and design
-documents, and `devlogs/` for agent-authored development notes. Real
-content from every legacy location this configuration has ever used for
-these (`docs/plans`, `docs/superpowers/plans`, and an older
-`AGENTS/plugins/` layer from before the sub-repository consolidated them)
-is merged into the canonical `AGENTS/plans` and `AGENTS/specs` on first
-run, and the legacy locations are removed once merged.
+Every `agents-init` run makes sure `AGENTS/devlogs/` exists, with a
+`.gitkeep`, for agent-authored development notes; `agents-vault` backs it
+up (see below).
 
-`docs/superpowers/plans` and `docs/superpowers/specs` are always
-symlinked to their `AGENTS/` counterparts, because the `superpowers` skills
-expect to find them there by default. `docs/plans`, `docs/specs`, and
-`docs/devlogs` are only created as symlinks when a project already had a
-real directory by that name — nothing forces those paths to exist for a
-project that never used them.
+Older versions also wired up `AGENTS/plans/` and `AGENTS/specs/` for the
+`superpowers` plugin, symlinked from `docs/superpowers/plans` and
+`docs/superpowers/specs`, plus `docs/plans`, `docs/specs`, and
+`docs/devlogs` in projects that already had those directories, and
+listed those paths in a `.gitignore` block labelled
+`agents-init --plugins`. That wiring is retired. A new project gets none of it, and every run takes apart what an
+older version left:
+
+    Path                     Removed when
+    docs/superpowers/plans   It is a symlink into AGENTS/, whatever the target holds
+    docs/superpowers/specs   Likewise
+    docs/plans, docs/specs,  It is the symlink agents-init made and its AGENTS/
+      docs/devlogs           target holds nothing but .gitkeep
+    docs/superpowers/        It is left completely empty
+    docs/                    It is left completely empty
+
+`AGENTS/plans/` and `AGENTS/specs/` themselves are never touched, so
+anything in them stays in the sub-repository. A `docs/` that holds
+anything else, or a `docs/superpowers/` with files of its own, stays.
+Each line of the `agents-init --plugins` block goes once its path is gone,
+and the whole block with its last line; lines you wrote yourself, outside
+that block, are left alone.
+
+None of this is committed in the project. The removals and the
+`.gitignore` edit show up as ordinary changes, to go into the next commit
+or a commit of their own.
 
 
 ## Opting a project out: agents-cleanup
@@ -7423,8 +7431,9 @@ stops it from happening again. Run it from anywhere inside the project
 Every symlink that points into `AGENTS/` is replaced by the real file or
 directory it points to, so the project ends up with ordinary files where
 the links were. Where two links shared one directory (`docs/plans` and
-`docs/superpowers/plans`), the shallower one — the location that existed
-before `agents-init` — gets the content and the other link is removed. A
+`docs/superpowers/plans`, in a project an older version set up), the
+shallower one — the location that existed before `agents-init` — gets the
+content and the other link is removed. A
 link to a directory holding nothing but `.gitkeep`, a dangling link, and a
 link to `AGENTS/` itself are simply removed; dangling links go even if you
 already deleted `AGENTS/` by hand. No `CLAUDE.md` is recreated.
@@ -7523,8 +7532,7 @@ The steps work the same inside and outside a git repository:
 ## The launch lifecycle
 
 The `claude` and `agy` wrapper functions each run `agents-init --quiet`
-(full setup: both the `AGENTS.md` symlink step and the plans/specs/devlogs
-wiring) before launching the real CLI, on every invocation. This is what
+(full setup, including the retired docs/ cleanup above) before launching the real CLI, on every invocation. This is what
 makes the whole system self-healing: a project that has drifted from the
 expected layout — a stale symlink, a newly-added subdirectory's
 instructions not yet adopted, a leftover `CLAUDE.md` — is corrected
