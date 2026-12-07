@@ -3599,8 +3599,9 @@ alone from then on.
 
 Every symlink that resolves into AGENTS/ is replaced by the real file
 or directory it points to. When two links share a target (docs/plans
-and docs/superpowers/plans), the shallower one receives the content
-and the other is removed; a link to a target holding only .gitkeep, a
+and docs/superpowers/plans, from older versions), the shallower one
+receives the content and the other is removed; a link to a target
+holding only .gitkeep, a
 dangling link, or a link to AGENTS/ itself is removed with nothing put
 in its place. Inside a git repository, dangling links are removed even
 when AGENTS/ is already gone; outside git with no AGENTS/ the links are
@@ -3710,8 +3711,7 @@ AI AGENT TOOLING (\f[V]docs/manual/17-agent-tooling.md\f[R])
 .IP
 .nf
 \f[C]
-Synopsis:  agents-init [-a | --agents] [-p | --plugins] [-e | --enable]
-                       [--public | --private] [--pull]
+Synopsis:  agents-init [-e | --enable] [--public | --private] [--pull]
                        [-v | --verbose] [-q | --quiet] [-s | --silent] [-h | --help]
 
 Scaffolds an AGENTS/ sub-repository inside a project directory. Creates
@@ -3774,16 +3774,9 @@ File layout after setup (private mode):
                             automatically -- see above)
   <root>/AGENTS.md          → AGENTS/AGENTS.md
   <root>/<subdir>/AGENTS.md → AGENTS/<subdir>/AGENTS.md
-  AGENTS/plans              superpowers plans      (real dir, .gitkeep)
-  AGENTS/specs              superpowers specs      (real dir, .gitkeep)
   AGENTS/devlogs            agent development logs (real dir, .gitkeep)
   AGENTS/.version           MAJOR.MINOR.PATCH structure version (seed 1.0.0)
   AGENTS/.agents-tools/     committed version-bump script + git hook shims
-  docs/superpowers/plans    → ../../AGENTS/plans   (always)
-  docs/superpowers/specs    → ../../AGENTS/specs   (always)
-  docs/plans                → ../AGENTS/plans   (only if docs/plans existed)
-  docs/specs                → ../AGENTS/specs   (only if docs/specs existed)
-  docs/devlogs              → ../AGENTS/devlogs (only if docs/devlogs existed)
 
 No CLAUDE.md survives anywhere in a managed tree: claude-code reads
 AGENTS.md natively when CLAUDE.md is absent, so CLAUDE.md exists here
@@ -3791,9 +3784,21 @@ purely as a retirement target -- any found (root or subdirectory, real
 file or leftover symlink) is folded into the AGENTS.md-only shape
 above by _agents_init_sync_instructions.
 
-plans/ and specs/ are merged from every legacy location (docs/<tgt>,
-docs/superpowers/<tgt>, and the old AGENTS/plugins/ layout) into the
-canonical AGENTS/<tgt>; the AGENTS/plugins/ layer is removed.
+Older versions also wired docs/ to AGENTS/ for the superpowers plugin:
+docs/superpowers/{plans,specs}, plus docs/plans, docs/specs and
+docs/devlogs where a project already had them. That wiring is retired
+and every run takes it apart (see \[dq]Retired docs/ wiring\[dq] in
+docs/manual/17-agent-tooling.md):
+  docs/superpowers/<tgt>  removed whenever it is a link into AGENTS/
+  docs/<tgt>              removed when it links to an AGENTS/<tgt> that
+                          holds nothing but .gitkeep
+  docs/superpowers/, docs/  removed only if left completely empty
+  AGENTS/plans, AGENTS/specs  removed when they hold nothing but
+                          .gitkeep and no kept docs/ link points there
+Anything in AGENTS/plans or AGENTS/specs is kept. Each .gitignore line of the old
+\[dq]agents-init --plugins\[dq] block goes once its path is gone, and the
+block with its last line. These project changes are left uncommitted,
+for the next commit to pick up.
 
 Each AGENTS repo carries a self-contained version bumper wired via
 core.hooksPath: a pre-commit hook bumps AGENTS/.version on every commit
@@ -3808,9 +3813,7 @@ is stale.
 Downstream tooling can read AGENTS/.version directly \[em] a changed MINOR
 field signals a structure change.
 
-With no flags, runs both --agents and --plugins setup; --agents re-runs
-only the AGENTS.md / symlink step and --plugins only the plans/specs/
-devlogs wiring step. Managed paths are added to .gitignore. At the end
+Managed paths are added to .gitignore. At the end
 of every invocation any uncommitted changes inside the sub-repo are
 auto-committed so agent-made edits are captured automatically. Fully
 idempotent: a second run produces no output and no new commits.
@@ -3829,9 +3832,6 @@ pass it.
 Called automatically by the claude and agy wrappers on every invocation.
 
 Arguments:
-  -a, --agents   Set up AGENTS/ repo + AGENTS.md symlinks (root and every
-                 discovered subdirectory) only
-  -p, --plugins  Set up AGENTS/ repo + plans/specs/devlogs dirs + docs/ symlinks only
   -e, --enable   Clear the git key agents-cleanup set, then scaffold as
                  normal (refused while .agents-disabled exists)
   --public       New project: scaffold public mode (the default inside git).
@@ -3869,8 +3869,6 @@ Notes:
 
 Example:
 agents-init
-agents-init --agents
-agents-init --plugins
 agents-init --quiet
 agents-init --public
 agents-init --pull
@@ -3882,7 +3880,8 @@ agents-init --pull
 \f[V]_agents_init_sync_public\f[R],
 \f[V]_agents_init_migrate_public\f[R],
 \f[V]_agents_repo_install_tools\f[R], \f[V]_agents_repo_sync\f[R],
-\f[V]_agents_init_ensure_gitignore\f[R], \f[V]_agents_init_pull\f[R]
+\f[V]_agents_init_ensure_gitignore\f[R],
+\f[V]_agents_init_prune_gitignore\f[R], \f[V]_agents_init_pull\f[R]
 .PP
 \f[B]Classification:\f[R] \f[V]self-limiting(rm,mkdir,grep)\f[R],
 \f[V]bypasses-shadow(mv)\f[R],
@@ -4203,8 +4202,6 @@ agy models
 .fi
 .PP
 \f[B]Dependencies:\f[R] \f[V]agents-init\f[R], \f[V]agents-vault\f[R]
-.PP
-\f[B]Used by:\f[R] \f[V]superpowers\f[R]
 .SS antigravity-ide
 .IP
 .nf
@@ -4405,35 +4402,6 @@ qc --role coder \[dq]refactor this function\[dq]
 .fi
 .PP
 \f[B]Dependencies:\f[R] \f[V]aichat\f[R]
-.SS superpowers
-.IP
-.nf
-\f[C]
-Synopsis:  superpowers [on|off|help] [-g]
-
-Enables or disables the superpowers plugin for both antigravity-cli
-(workspace scope) and Claude (project scope). Use -g/--global to apply
-at the user scope instead of workspace/project.
-
-Arguments:
-  on            Enable superpowers for both tools
-  off           Disable superpowers for both tools
-  -g, --global  Apply at user/global scope instead of workspace/project
-  help, -h, --help  Show usage help
-
-Exit Status:
-  0  Mode applied successfully, or help was shown
-  2  Unknown command or option, or more than one command
-
-Example:
-superpowers on
-superpowers off -g
-\f[R]
-.fi
-.PP
-\f[B]Dependencies:\f[R] \f[V]agy\f[R]
-.PP
-\f[B]Classification:\f[R] \f[V]uses-shadow(claude)\f[R]
 .SS 5.13 Media and Utilities
 .SS dng2avif
 .IP
@@ -8952,8 +8920,6 @@ is a symlink into it:
 $PROJECT/AGENTS/
 ├── AGENTS.md         Canonical root agent spec (real file)
 ├── functions/AGENTS.md Canonical spec for functions/, and likewise for any other scoped subdirectory
-├── plans/            Superpowers implementation plans
-├── specs/            Superpowers design specs
 ├── devlogs/          Agent development logs
 ├── .version          MAJOR.MINOR.PATCH structure version
 └── .agents-tools/    Version-bump script and git hook shims (committed)
@@ -9289,27 +9255,50 @@ discovery pruned it outright \[em] see the containment rules above:
 nested repositories, dot-directories, \f[V]node_modules/\f[R],
 generated-output directories, and any directory literally named
 \f[V]AGENTS\f[R].
-.SS plans/, specs/, and devlogs/
+.SS devlogs/ and the retired docs/ wiring
 .PP
-\f[V]agents-init --plugins\f[R] (the second half of what a bare
-\f[V]agents-init\f[R] run does) wires up three more directories inside
-\f[V]AGENTS/\f[R]: \f[V]plans/\f[R] and \f[V]specs/\f[R] for the
-\f[V]superpowers\f[R] skills\[cq] implementation plans and design
-documents, and \f[V]devlogs/\f[R] for agent-authored development notes.
-Real content from every legacy location this configuration has ever used
-for these (\f[V]docs/plans\f[R], \f[V]docs/superpowers/plans\f[R], and
-an older \f[V]AGENTS/plugins/\f[R] layer from before the sub-repository
-consolidated them) is merged into the canonical \f[V]AGENTS/plans\f[R]
-and \f[V]AGENTS/specs\f[R] on first run, and the legacy locations are
-removed once merged.
+Every \f[V]agents-init\f[R] run makes sure \f[V]AGENTS/devlogs/\f[R]
+exists, with a \f[V].gitkeep\f[R], for agent-authored development notes;
+\f[V]agents-vault\f[R] backs it up (see below).
 .PP
-\f[V]docs/superpowers/plans\f[R] and \f[V]docs/superpowers/specs\f[R]
-are always symlinked to their \f[V]AGENTS/\f[R] counterparts, because
-the \f[V]superpowers\f[R] skills expect to find them there by default.
-\f[V]docs/plans\f[R], \f[V]docs/specs\f[R], and \f[V]docs/devlogs\f[R]
-are only created as symlinks when a project already had a real directory
-by that name \[em] nothing forces those paths to exist for a project
-that never used them.
+Older versions also wired up \f[V]AGENTS/plans/\f[R] and
+\f[V]AGENTS/specs/\f[R] for the superpowers plugin, symlinked from
+\f[V]docs/superpowers/plans\f[R] and \f[V]docs/superpowers/specs\f[R],
+plus \f[V]docs/plans\f[R], \f[V]docs/specs\f[R], and
+\f[V]docs/devlogs\f[R] in projects that already had those directories,
+and listed those paths in a \f[V].gitignore\f[R] block labelled
+\f[V]agents-init --plugins\f[R].
+That wiring is retired.
+A new project gets none of it, and every run takes apart what an older
+version left:
+.IP
+.nf
+\f[C]
+Path                     Removed when
+docs/superpowers/plans   It is a symlink into AGENTS/, whatever the target holds
+docs/superpowers/specs   Likewise
+docs/plans, docs/specs,  It is the symlink agents-init made and its AGENTS/
+  docs/devlogs           target holds nothing but .gitkeep
+docs/superpowers/        It is left completely empty
+docs/                    It is left completely empty
+AGENTS/plans/,           It holds nothing but .gitkeep and no kept docs/
+  AGENTS/specs/          link points at it
+\f[R]
+.fi
+.PP
+A non-empty \f[V]AGENTS/plans/\f[R] or \f[V]AGENTS/specs/\f[R] is never
+touched, so anything in them stays in the sub-repository.
+A \f[V]docs/\f[R] that holds anything else, or a
+\f[V]docs/superpowers/\f[R] with files of its own, stays.
+Each line of the \f[V]agents-init --plugins\f[R] block goes once its
+path is gone, and the whole block with its last line; lines you wrote
+yourself, outside that block, are left alone.
+.PP
+The \f[V]AGENTS/\f[R] removals are committed in the sub-repository like
+any other change there.
+None of this is committed in the project.
+The removals and the \f[V].gitignore\f[R] edit show up as ordinary
+changes, to go into the next commit or a commit of their own.
 .SS Opting a project out: agents-cleanup
 .PP
 \f[V]agents-cleanup\f[R] reverses everything \f[V]agents-init\f[R] did
@@ -9328,9 +9317,10 @@ Every symlink that points into \f[V]AGENTS/\f[R] is replaced by the real
 file or directory it points to, so the project ends up with ordinary
 files where the links were.
 Where two links shared one directory (\f[V]docs/plans\f[R] and
-\f[V]docs/superpowers/plans\f[R]), the shallower one \[em] the location
-that existed before \f[V]agents-init\f[R] \[em] gets the content and the
-other link is removed.
+\f[V]docs/superpowers/plans\f[R], in a project an older version set up),
+the shallower one \[em] the location that existed before
+\f[V]agents-init\f[R] \[em] gets the content and the other link is
+removed.
 A link to a directory holding nothing but \f[V].gitkeep\f[R], a dangling
 link, and a link to \f[V]AGENTS/\f[R] itself are simply removed;
 dangling links go even if you already deleted \f[V]AGENTS/\f[R] by hand.
@@ -9452,9 +9442,8 @@ scaffolds as usual, re-creating the links.
 .SS The launch lifecycle
 .PP
 The \f[V]claude\f[R] and \f[V]agy\f[R] wrapper functions each run
-\f[V]agents-init --quiet\f[R] (full setup: both the \f[V]AGENTS.md\f[R]
-symlink step and the plans/specs/devlogs wiring) before launching the
-real CLI, on every invocation.
+\f[V]agents-init --quiet\f[R] (full setup, including the retired docs/
+cleanup above) before launching the real CLI, on every invocation.
 This is what makes the whole system self-healing: a project that has
 drifted from the expected layout \[em] a stale symlink, a newly-added
 subdirectory\[cq]s instructions not yet adopted, a leftover
