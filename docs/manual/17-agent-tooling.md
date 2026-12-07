@@ -366,15 +366,18 @@ older version left:
       docs/devlogs           target holds nothing but .gitkeep
     docs/superpowers/        It is left completely empty
     docs/                    It is left completely empty
+    AGENTS/plans/,           It holds nothing but .gitkeep and no kept docs/
+      AGENTS/specs/          link points at it
 
-`AGENTS/plans/` and `AGENTS/specs/` themselves are never touched, so
+A non-empty `AGENTS/plans/` or `AGENTS/specs/` is never touched, so
 anything in them stays in the sub-repository. A `docs/` that holds
 anything else, or a `docs/superpowers/` with files of its own, stays.
 Each line of the `agents-init --plugins` block goes once its path is gone,
 and the whole block with its last line; lines you wrote yourself, outside
 that block, are left alone.
 
-None of this is committed in the project. The removals and the
+The `AGENTS/` removals are committed in the sub-repository like any other
+change there. None of this is committed in the project. The removals and the
 `.gitignore` edit show up as ordinary changes, to go into the next commit
 or a commit of their own.
 

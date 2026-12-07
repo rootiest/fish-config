@@ -825,7 +825,9 @@ set -l lwrc $status
 popd >/dev/null
 check "empty legacy: exits 0" 0 "$lwrc"
 check "empty legacy: docs/ removed" false (test -e $lw/docs; and echo true; or echo false)
-check "empty legacy: AGENTS/plans untouched" true (test -f $lw/AGENTS/plans/.gitkeep; and echo true; or echo false)
+check "empty legacy: empty AGENTS/plans removed" false (test -e $lw/AGENTS/plans; and echo true; or echo false)
+check "empty legacy: empty AGENTS/specs removed" false (test -e $lw/AGENTS/specs; and echo true; or echo false)
+check "empty legacy: removal committed in AGENTS/" "" (git -C $lw/AGENTS status --porcelain)
 check "empty legacy: --plugins block removed" false (grep -qF 'agents-init --plugins' $lw/.gitignore; and echo true; or echo false)
 check "empty legacy: --agents block kept" true (grep -qxF 'AGENTS.local.md' $lw/.gitignore; and echo true; or echo false)
 check "empty legacy: no trailing blank line left" true (test -n "$(tail -n1 $lw/.gitignore)"; and echo true; or echo false)
@@ -851,6 +853,7 @@ popd >/dev/null
 check "populated: docs/superpowers/plans link removed" false (test -L $lp/docs/superpowers/plans; and echo true; or echo false)
 check "populated: docs/superpowers kept for its own file" true (test -f $lp/docs/superpowers/notes.md; and echo true; or echo false)
 check "populated: AGENTS/plans content kept" plan (cat $lp/AGENTS/plans/p.md)
+check "populated: empty AGENTS/specs removed" false (test -e $lp/AGENTS/specs; and echo true; or echo false)
 check "populated: docs/plans kept (target has content)" true (test -L $lp/docs/plans; and echo true; or echo false)
 check "populated: docs/specs removed (target empty)" false (test -L $lp/docs/specs; and echo true; or echo false)
 check "populated: docs/ README kept" readme (cat $lp/docs/README.md)

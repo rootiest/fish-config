@@ -94,8 +94,9 @@
 #     docs/<tgt>              removed when it links to an AGENTS/<tgt> that
 #                             holds nothing but .gitkeep
 #     docs/superpowers/, docs/  removed only if left completely empty
-#   The AGENTS/plans and AGENTS/specs directories themselves, and whatever
-#   is in them, are never touched. Each .gitignore line of the old
+#     AGENTS/plans, AGENTS/specs  removed when they hold nothing but
+#                             .gitkeep and no kept docs/ link points there
+#   Anything in AGENTS/plans or AGENTS/specs is kept. Each .gitignore line of the old
 #   "agents-init --plugins" block goes once its path is gone, and the
 #   block with its last line. These project changes are left uncommitted,
 #   for the next commit to pick up.
@@ -505,10 +506,11 @@ function agents-init --description 'scaffold AGENTS/ sub-repo with agent spec fi
 
     #   ────────────────────── Retired docs/ wiring ───────────────────────
     # Older versions linked docs/ into AGENTS/ for the superpowers plugin.
-    # Take that apart without losing anything: AGENTS/plans and
-    # AGENTS/specs (the link targets) are never touched, a docs/<tgt> link
-    # stays while its target holds real content, and a directory goes only
-    # once it is completely empty. The project changes stay uncommitted.
+    # Take that apart without losing anything: a docs/<tgt> link stays
+    # while its target holds real content, AGENTS/plans and AGENTS/specs
+    # go only when they hold nothing but .gitkeep, and a docs/ directory
+    # goes only once it is completely empty. The project changes stay
+    # uncommitted; the AGENTS/ ones are committed there as usual.
     set -l docs_dir "$root/docs"
     set -l docs_touched 0
     # docs/superpowers itself was a symlink into AGENTS/ in the oldest layout
@@ -547,6 +549,21 @@ function agents-init --description 'scaffold AGENTS/ sub-repo with agent spec fi
                 test $verbose -eq 1; and echo "$c_warn→ Removed empty "(string replace -- "$root/" "" "$d")"/$c_reset"
             end
         end
+    end
+    # The link targets go too, but only while they hold nothing but .gitkeep
+    # and no docs/ link (one kept above) still points at them.
+    for tgt in plans specs
+        set -l t "$agents_dir/$tgt"
+        test -d "$t"; and not test -L "$t"; or continue
+        test -L "$docs_dir/$tgt"; and continue
+        set -l real (command ls -A "$t" 2>/dev/null | string match -v -- .gitkeep)
+        set -q real[1]; and continue
+        if not rm -f "$t/.gitkeep"; or not rmdir "$t"
+            echo "$c_err""Error: could not remove empty AGENTS/$tgt/$c_reset" >&2
+            return 1
+        end
+        set changed 1
+        test $verbose -eq 1; and echo "$c_warn→ Removed empty AGENTS/$tgt/$c_reset"
     end
     # The old block's lines go as their paths do; a path still present
     # (real content kept above, or a project's own directory) keeps its line.
