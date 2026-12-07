@@ -210,9 +210,6 @@ check "fish-deps install <Tab> offers starship-config" true (contains -- starshi
 set -l got (_offered 'fish-deps update ')
 check "fish-deps update <Tab> hides starship-config" false (contains -- starship-config $got; and echo true; or echo false)
 
-set -l got (_offered 'superpowers -g -')
-check "superpowers hides -g once given" false (contains -- -g $got; and echo true; or echo false)
-
 set -l got (_offered 'pkg -u -')
 check "pkg -u hides -i" false (contains -- -i $got; and echo true; or echo false)
 

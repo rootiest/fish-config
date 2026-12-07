@@ -5,8 +5,6 @@
 
 complete -c agents-init -f
 complete -c agents-init -s h -l help -d 'Show help message'
-complete -c agents-init -s a -l agents -d 'Set up AGENTS.md symlinks only'
-complete -c agents-init -s p -l plugins -d 'Set up plans/specs/devlogs dirs and docs/ symlinks only'
 complete -c agents-init -s e -l enable -d 'Re-enable a project agents-cleanup disabled'
 complete -c agents-init -l public -d 'Public AGENTS.md (default); migrate a private project'
 complete -c agents-init -l private -d 'Keep AGENTS.md private in AGENTS/ (new projects only)'

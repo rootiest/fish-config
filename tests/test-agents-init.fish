@@ -165,7 +165,7 @@ echo root-real >$e1/CLAUDE.md
 mkdir -p $e1/functions
 echo scoped-real >$e1/functions/CLAUDE.md
 pushd $e1 >/dev/null
-set -l ercA (agents-init --private --agents --silent 2>/dev/null; echo $status)
+set -l ercA (agents-init --private --silent 2>/dev/null; echo $status)
 popd >/dev/null
 check "e2e: exits 0" 0 "$ercA"
 check "e2e: root CLAUDE.md gone" false (test -e $e1/CLAUDE.md; and echo true; or echo false)
@@ -178,7 +178,7 @@ check "e2e: no CLAUDE.md left anywhere under AGENTS/" "" (find $e1/AGENTS -name 
 check "e2e: gitignore covers AGENTS.md unanchored" true (grep -qx 'AGENTS.md' $e1/.gitignore; and echo true; or echo false)
 
 pushd $e1 >/dev/null
-set -l ercB (agents-init --agents --quiet 2>/dev/null)
+set -l ercB (agents-init --quiet 2>/dev/null)
 popd >/dev/null
 check "e2e: idempotent second run prints nothing" "" "$ercB"
 
@@ -192,7 +192,7 @@ ln -s CLAUDE.md $e2/AGENTS/docs/AGENTS.md
 ln -s CLAUDE.md $e2/docs/AGENTS.md
 ln -s ../AGENTS/docs/CLAUDE.md $e2/docs/CLAUDE.md
 pushd $e2 >/dev/null
-set -l ercC (agents-init --agents --silent 2>/dev/null; echo $status)
+set -l ercC (agents-init --silent 2>/dev/null; echo $status)
 popd >/dev/null
 check "inversion fix: exits 0" 0 "$ercC"
 check "inversion fix: mirror AGENTS.md real" docs-content (cat $e2/AGENTS/docs/AGENTS.md)
@@ -209,7 +209,7 @@ echo real-agents >$e3/AGENTS/AGENTS.md
 ln -s AGENTS/AGENTS.md $e3/AGENTS.md
 printf '%s\n' AGENTS/ "/AGENTS.md" "/CLAUDE.md" >$e3/.gitignore
 pushd $e3 >/dev/null
-set -l ercD (agents-init --agents --silent 2>/dev/null; echo $status)
+set -l ercD (agents-init --silent 2>/dev/null; echo $status)
 popd >/dev/null
 check "stale gitignore: exits 0" 0 "$ercD"
 check "stale gitignore: anchored /AGENTS.md line removed" false (grep -qxF '/AGENTS.md' $e3/.gitignore; and echo true; or echo false)
@@ -229,7 +229,7 @@ echo tool-agents >$e4/.gemini/AGENTS.md
 echo foreign-mirror >$e4/vendor/other/AGENTS/CLAUDE.md
 echo own-docs >$e4/vendor/CLAUDE.md
 pushd $e4 >/dev/null
-set -l ercE (agents-init --private --agents --silent 2>/dev/null; echo $status)
+set -l ercE (agents-init --private --silent 2>/dev/null; echo $status)
 popd >/dev/null
 check "containment: exits 0" 0 "$ercE"
 check "containment: nested repo got no AGENTS.md" false (test -e $e4/sub/AGENTS.md -o -L $e4/sub/AGENTS.md; and echo true; or echo false)
@@ -253,7 +253,7 @@ echo sub-agents >$n1/sub/AGENTS.md
 mkdir -p $n1/sub2
 echo sub-claude >$n1/sub2/CLAUDE.md
 pushd $n1 >/dev/null
-set -l ercF (set -lx GIT_CEILING_DIRECTORIES (path dirname $n1); agents-init --agents --silent 2>/dev/null; echo $status)
+set -l ercF (set -lx GIT_CEILING_DIRECTORIES (path dirname $n1); agents-init --silent 2>/dev/null; echo $status)
 popd >/dev/null
 check "non-git: exits 0" 0 "$ercF"
 check "non-git: root adopted into mirror" root-agents (cat $n1/AGENTS/AGENTS.md)
@@ -427,7 +427,7 @@ end
 git -C $e5 add .gitignore team/CLAUDE.md build/AGENTS.md
 git -C $e5 commit -qm init
 pushd $e5 >/dev/null
-set -l ercG (agents-init --private --agents --silent 2>/dev/null; echo $status)
+set -l ercG (agents-init --private --silent 2>/dev/null; echo $status)
 popd >/dev/null
 check "subdir protection: exits 0" 0 "$ercG"
 check "subdir protection: team/CLAUDE.md still real" team-shared (test -L $e5/team/CLAUDE.md; or cat $e5/team/CLAUDE.md)
@@ -784,6 +784,111 @@ set -l sfrc (string match 'rc=*' -- $sferr)
 check "staging failure: exits non-zero" true (test -n "$sfrc" -a "$sfrc" != rc=0; and echo true; or echo false)
 check "staging failure: says it could not stage" true (string match -q '*could not stage the AGENTS/ changes*' -- $sferr; and echo true; or echo false)
 check "staging failure: does not blame the commit" false (string match -q '*commit failed*' -- $sferr; and echo true; or echo false)
+
+echo ""
+echo "== agents-init: no docs/ wiring for a new project =="
+
+set -l nd (new_repo)
+pushd $nd >/dev/null
+agents-init --silent 2>/dev/null
+popd >/dev/null
+check "new project: no docs/ created" false (test -e $nd/docs; and echo true; or echo false)
+check "new project: no AGENTS/plans" false (test -e $nd/AGENTS/plans; and echo true; or echo false)
+check "new project: AGENTS/devlogs kept" true (test -f $nd/AGENTS/devlogs/.gitkeep; and echo true; or echo false)
+check "new project: no --plugins block" false (grep -qxF '#   agents-init --plugins' $nd/.gitignore; and echo true; or echo false)
+
+echo ""
+echo "== agents-init: retired superpowers wiring is taken apart =="
+
+# Lay down what the old --plugins step left behind.
+function legacy_wiring
+    set -l r $argv[1]
+    mkdir -p $r/AGENTS/plans $r/AGENTS/specs $r/docs/superpowers
+    touch $r/AGENTS/plans/.gitkeep $r/AGENTS/specs/.gitkeep
+    ln -s ../../AGENTS/plans $r/docs/superpowers/plans
+    ln -s ../../AGENTS/specs $r/docs/superpowers/specs
+    printf '\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' '#   ──────────────── Added by agents-init ──────────────────' \
+        '#   agents-init --plugins' docs/superpowers docs/plans docs/specs docs/devlogs \
+        '#   ────────────────────────────────────────────────────────' >>$r/.gitignore
+end
+
+# Only the retired wiring in docs/: the whole tree goes.
+set -l lw (new_repo)
+pushd $lw >/dev/null
+agents-init --silent 2>/dev/null
+popd >/dev/null
+legacy_wiring $lw
+set -l gi_before (grep -c . $lw/.gitignore)
+pushd $lw >/dev/null
+agents-init --silent 2>/dev/null
+set -l lwrc $status
+popd >/dev/null
+check "empty legacy: exits 0" 0 "$lwrc"
+check "empty legacy: docs/ removed" false (test -e $lw/docs; and echo true; or echo false)
+check "empty legacy: empty AGENTS/plans removed" false (test -e $lw/AGENTS/plans; and echo true; or echo false)
+check "empty legacy: empty AGENTS/specs removed" false (test -e $lw/AGENTS/specs; and echo true; or echo false)
+check "empty legacy: removal committed in AGENTS/" "" (git -C $lw/AGENTS status --porcelain)
+check "empty legacy: --plugins block removed" false (grep -qF 'agents-init --plugins' $lw/.gitignore; and echo true; or echo false)
+check "empty legacy: --agents block kept" true (grep -qxF 'AGENTS.local.md' $lw/.gitignore; and echo true; or echo false)
+check "empty legacy: no trailing blank line left" true (test -n "$(tail -n1 $lw/.gitignore)"; and echo true; or echo false)
+pushd $lw >/dev/null
+set -l lw2 (agents-init 2>&1)
+popd >/dev/null
+check "empty legacy: second run is silent" "" "$lw2"
+
+# docs/ with real content, link targets with real content.
+set -l lp (new_repo)
+pushd $lp >/dev/null
+agents-init --silent 2>/dev/null
+popd >/dev/null
+legacy_wiring $lp
+echo readme >$lp/docs/README.md
+echo plan >$lp/AGENTS/plans/p.md
+echo note >$lp/docs/superpowers/notes.md
+ln -s ../AGENTS/plans $lp/docs/plans
+ln -s ../AGENTS/specs $lp/docs/specs
+pushd $lp >/dev/null
+agents-init --silent 2>/dev/null
+popd >/dev/null
+check "populated: docs/superpowers/plans link removed" false (test -L $lp/docs/superpowers/plans; and echo true; or echo false)
+check "populated: docs/superpowers kept for its own file" true (test -f $lp/docs/superpowers/notes.md; and echo true; or echo false)
+check "populated: AGENTS/plans content kept" plan (cat $lp/AGENTS/plans/p.md)
+check "populated: empty AGENTS/specs removed" false (test -e $lp/AGENTS/specs; and echo true; or echo false)
+check "populated: docs/plans kept (target has content)" true (test -L $lp/docs/plans; and echo true; or echo false)
+check "populated: docs/specs removed (target empty)" false (test -L $lp/docs/specs; and echo true; or echo false)
+check "populated: docs/ README kept" readme (cat $lp/docs/README.md)
+check "populated: lines for kept paths stay" "docs/superpowers docs/plans" (string join ' ' -- (sed -n '/agents-init --plugins/,/^#   ─*$/p' $lp/.gitignore | string match -v '#*'))
+
+# Hand-written lines with the same patterns are the user's.
+set -l lh (new_repo)
+printf '%s\n' docs/superpowers >$lh/.gitignore
+pushd $lh >/dev/null
+agents-init --silent 2>/dev/null
+popd >/dev/null
+check "hand-written: line outside agents-init blocks kept" true (grep -qxF docs/superpowers $lh/.gitignore; and echo true; or echo false)
+
+echo ""
+echo "== _agents_init_prune_gitignore =="
+
+set -l pg (mktemp -d)
+set -ga TMPDIRS $pg
+set -l hdr '#   ──────────────── Added by agents-init ──────────────────'
+set -l ftr '#   ────────────────────────────────────────────────────────'
+printf '%s\n' user '' $hdr '#   agents-init --agents' AGENTS/ $ftr '' $hdr '#   agents-init --plugins' docs/a docs/b $ftr tail >$pg/.gitignore
+chmod 644 $pg/.gitignore
+set -l pgout (_agents_init_prune_gitignore $pg 'agents-init --plugins' docs/a AGENTS/)
+check "prune: exits 0" 0 $status
+check "prune: reports the change" true (test -n "$pgout"; and echo true; or echo false)
+check "prune: only the named line goes, only from the labelled block" "user||$hdr|#   agents-init --agents|AGENTS/|$ftr||$hdr|#   agents-init --plugins|docs/b|$ftr|tail" (string join '|' -- (string split \n -- (string collect <$pg/.gitignore)))
+check "prune: file mode kept" 644 (stat -c %a $pg/.gitignore)
+_agents_init_prune_gitignore $pg 'agents-init --plugins' docs/b >/dev/null
+check "prune: emptied block goes with its blank line" "user||$hdr|#   agents-init --agents|AGENTS/|$ftr|tail" (string join '|' -- (string split \n -- (string collect <$pg/.gitignore)))
+set -l pgsame (_agents_init_prune_gitignore $pg 'agents-init --plugins' docs/b)
+check "prune: nothing to do prints nothing" "" "$pgsame"
+printf '%s\n' $hdr '#   agents-init --plugins' docs/a >$pg/.gitignore
+_agents_init_prune_gitignore $pg 'agents-init --plugins' docs/a >/dev/null
+check "prune: unterminated block left alone" "$hdr|#   agents-init --plugins|docs/a" (string join '|' -- (string split \n -- (string collect <$pg/.gitignore)))
+check "prune: no temp files left" 1 (count $pg/.gitignore*)
 
 cleanup
 report

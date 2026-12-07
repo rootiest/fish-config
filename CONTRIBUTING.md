@@ -608,7 +608,7 @@ Three kinds of function handle help differently:
 
 - A **subcommand-style function** takes an action as its first positional
   argument (`session-env install`, `kitty-logging status`, `fish-deps sync`,
-  `auto-pull add`, `superpowers on`, `jobrunner list`).
+  `auto-pull add`, `jobrunner list`).
 - A **plain function** takes data as its positionals (`mkcd <dir>`,
   `open-url <url>`).
 - A **wrapper** forwards `$argv` to one tool that owns its help (`docker`,
