@@ -275,7 +275,7 @@ end
 # test-completions.fish reads __help_subcommands too, to check that each
 # subcommand is offered on Tab, so keep it one quoted row per line.
 set -g __help_subcommand_fns \
-    auto-pull fish-deps fish-template jobrunner kitty-logging session-env superpowers
+    auto-pull fish-deps fish-template jobrunner kitty-logging session-env
 
 # Each function's documented subcommands, one "fn sub sub ..." row each.
 set -g __help_subcommands \
@@ -284,8 +284,7 @@ set -g __help_subcommands \
     'fish-template list info new edit regen show ls' \
     'jobrunner run list attach kill logs' \
     'kitty-logging install uninstall status dismiss' \
-    'session-env install preview uninstall status list add remove sync apply select setup dismiss desktop' \
-    'superpowers on off'
+    'session-env install preview uninstall status list add remove sync apply select setup dismiss desktop'
 
 # A sandbox for running those functions for real. Every external binary
 # they can reach is a recording stub, and HOME and XDG_CONFIG_HOME point
@@ -417,7 +416,7 @@ function test_help_bare_invocation
     # print the help on stdout and exit 0.
     set -l tmp (_help_sandbox_new)
     set -l failed 0
-    for fn in fish-template kitty-logging session-env superpowers
+    for fn in fish-template kitty-logging session-env
         set -l want (_help_sandbox_run $tmp "$fn --help" 2>/dev/null | string collect)
         set -l got (_help_sandbox_run $tmp $fn 2>/dev/null | string collect)
         set -l code $pipestatus[1]
