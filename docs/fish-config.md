@@ -3158,8 +3158,9 @@ functions). They are active in all interactive sessions.
       docs/<tgt>              removed when it links to an AGENTS/<tgt> that
                               holds nothing but .gitkeep
       docs/superpowers/, docs/  removed only if left completely empty
-    The AGENTS/plans and AGENTS/specs directories themselves, and whatever
-    is in them, are never touched. Each .gitignore line of the old
+      AGENTS/plans, AGENTS/specs  removed when they hold nothing but
+                              .gitkeep and no kept docs/ link points there
+    Anything in AGENTS/plans or AGENTS/specs is kept. Each .gitignore line of the old
     "agents-init --plugins" block goes once its path is gone, and the
     block with its last line. These project changes are left uncommitted,
     for the next commit to pick up.
@@ -3542,8 +3543,6 @@ functions). They are active in all interactive sessions.
 
 **Dependencies:** `agents-init`, `agents-vault`
 
-**Used by:** `superpowers`
-
 ### antigravity-ide
 
     Synopsis:  antigravity-ide [args...]
@@ -3721,32 +3720,6 @@ functions). They are active in all interactive sessions.
     qc --role coder "refactor this function"
 
 **Dependencies:** `aichat`
-
-### superpowers
-
-    Synopsis:  superpowers [on|off|help] [-g]
-
-    Enables or disables the superpowers plugin for both antigravity-cli
-    (workspace scope) and Claude (project scope). Use -g/--global to apply
-    at the user scope instead of workspace/project.
-
-    Arguments:
-      on            Enable superpowers for both tools
-      off           Disable superpowers for both tools
-      -g, --global  Apply at user/global scope instead of workspace/project
-      help, -h, --help  Show usage help
-
-    Exit Status:
-      0  Mode applied successfully, or help was shown
-      2  Unknown command or option, or more than one command
-
-    Example:
-    superpowers on
-    superpowers off -g
-
-**Dependencies:** `agy`
-
-**Classification:** `uses-shadow(claude)`
 
 ## 5.13 Media and Utilities
 
@@ -7393,7 +7366,7 @@ Every `agents-init` run makes sure `AGENTS/devlogs/` exists, with a
 up (see below).
 
 Older versions also wired up `AGENTS/plans/` and `AGENTS/specs/` for the
-`superpowers` plugin, symlinked from `docs/superpowers/plans` and
+superpowers plugin, symlinked from `docs/superpowers/plans` and
 `docs/superpowers/specs`, plus `docs/plans`, `docs/specs`, and
 `docs/devlogs` in projects that already had those directories, and
 listed those paths in a `.gitignore` block labelled
@@ -7407,15 +7380,18 @@ older version left:
       docs/devlogs           target holds nothing but .gitkeep
     docs/superpowers/        It is left completely empty
     docs/                    It is left completely empty
+    AGENTS/plans/,           It holds nothing but .gitkeep and no kept docs/
+      AGENTS/specs/          link points at it
 
-`AGENTS/plans/` and `AGENTS/specs/` themselves are never touched, so
+A non-empty `AGENTS/plans/` or `AGENTS/specs/` is never touched, so
 anything in them stays in the sub-repository. A `docs/` that holds
 anything else, or a `docs/superpowers/` with files of its own, stays.
 Each line of the `agents-init --plugins` block goes once its path is gone,
 and the whole block with its last line; lines you wrote yourself, outside
 that block, are left alone.
 
-None of this is committed in the project. The removals and the
+The `AGENTS/` removals are committed in the sub-repository like any other
+change there. None of this is committed in the project. The removals and the
 `.gitignore` edit show up as ordinary changes, to go into the next commit
 or a commit of their own.
 
