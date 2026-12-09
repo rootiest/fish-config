@@ -41,8 +41,8 @@ on:
 
 # One run per PR or branch at a time (docs/ship-it.md, merge-it). A PR's
 # newer push cancels the run of its older one, whose result no longer
-# matters. Pushes to main are never cancelled: their docs job deploys to
-# Cloudflare Pages and commits the regenerated docs, and stopping that
+# matters. Pushes to main are never cancelled: their docs and publish jobs
+# deploy the site and commit the regenerated docs, and stopping that
 # halfway would leave the site or the commit half done. They queue
 # instead, so when PRs are merged back to back the runs go in order and
 # the last docs commit is generated from the newest main (runs side by
@@ -237,17 +237,17 @@ jobs:
           npm ci --no-fund
           npx astro build
 
-      - name: Deploy to Cloudflare Pages
+      # The publish job below puts this on the web server; it runs on the
+      # runner that can reach the server's web root, which this job's
+      # runners cannot.
+      - name: Upload built site
         if: github.event_name != 'pull_request'
-        working-directory: docs/site
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-        run: |
-          npx --yes wrangler pages deploy dist/ \
-            --project-name=fish-config-docs \
-            --branch=main \
-            --commit-dirty=true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: site
+          path: docs/site/dist/
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Commit generated docs
         if: github.event_name != 'pull_request'
@@ -269,7 +269,7 @@ jobs:
           git diff --cached --quiet && echo "No changes to commit" && exit 0
           git commit -m "chore(docs): regenerate manual, man page, and component registry"
 
-          # npm ci + astro build + the Cloudflare deploy above can take
+          # npm ci + astro build + the upload above can take
           # several minutes, so main can move (another PR merges) before
           # this push lands -- a bare `git push` was seen rejected as
           # non-fast-forward for exactly that reason (run 976). This
@@ -287,6 +287,50 @@ jobs:
               git rebase origin/main
           done
           test "$pushed" -eq 1
+
+  # Serves the site built by the docs job at https://fish.rootiest.fyi (and
+  # fish-config.rootiest.fyi): Caddy serves the web root's fish-config/
+  # folder there. Runs on the "pages" runner, the only one allowed to mount
+  # that folder (/home/rootiest/docker/caddy/pages, its single
+  # valid_volumes entry). Staged next to the live copy and swapped in, so
+  # the site never shows a half-copied tree and removed pages disappear.
+  publish:
+    needs: docs
+    if: |
+      github.server_url != 'https://github.com' &&
+      github.event_name != 'pull_request' &&
+      needs.docs.result == 'success'
+    runs-on: pages
+    container:
+      image: docker.gitea.com/runner-images:ubuntu-latest
+      volumes:
+        - /home/rootiest/docker/caddy/pages:/pages
+    steps:
+      - name: Download built site
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site
+          path: site
+
+      - name: Publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f site/index.html
+          dest="/pages/${GITHUB_REPOSITORY#*/}"
+          stage="$(mktemp -d /pages/.stage.XXXXXX)"
+          trap 'rm -rf "$stage"' EXIT
+          cp -a site/. "$stage/"
+          find "$stage" -type d -exec chmod 755 {} +
+          find "$stage" -type f -exec chmod 644 {} +
+          # Files belong to the server user (uid 1000), not the job's root.
+          chown -R 1000:1000 "$stage"
+          # Hidden unique name: "<repo>.old" could be another live site.
+          old="$(mktemp -u /pages/.old.XXXXXX)"
+          [ -e "$dest" ] && mv "$dest" "$old"
+          mv "$stage" "$dest"
+          rm -rf "$old"
+          echo "https://fish.rootiest.fyi/"
 
   # Stand-in for the GitHub mirror so the commit gets a completed status
   # instead of the real jobs above sitting queued forever for a
