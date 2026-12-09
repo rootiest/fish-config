@@ -90,5 +90,6 @@ npm run dev
 
 ## Deploy
 
-Built and deployed to Cloudflare Pages by the Gitea Actions workflow on
-every push to `main` — there's no manual deploy step.
+Built and published to <https://fish.rootiest.fyi> by the Gitea Actions
+workflow on every push to `main`: the `docs` job builds the site and the
+`publish` job copies it to the web server. There's no manual deploy step.
