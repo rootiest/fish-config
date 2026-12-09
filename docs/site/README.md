@@ -73,6 +73,17 @@ true`) and codeblock (`codeblock: true`) icon support are wired up in
 `astro.config.mjs` but unused so far — see the plugin docs for the
 `icon:` sidebar syntax if you want to add them.
 
+## Logo and favicon
+
+The header logo and the favicon are rootiest-icons' published
+`rootiest-fish-config` icon, linked by URL
+(`https://pages.rootiest.fyi/icons/color/rootiest-fish-config.svg`) rather
+than copied here, so the site follows the icon as soon as rootiest-icons
+publishes a change. The favicon is set in `astro.config.mjs`. Starlight's
+`logo` option only takes a local file, so the header logo comes from a
+`SiteTitle` override (`src/components/starlight/SiteTitle.astro`) instead.
+The web manifest and the link-preview card link the same icon set.
+
 ## Docs hub link
 
 Every page ends with an "All Rootiest docs" link to

@@ -29,10 +29,10 @@ export default defineConfig({
       starlight: {
         title: 'Rootiest Fish Config',
         description: 'Reference manual for the rootiest fish configuration.',
-        favicon: '/favicon.svg',
-        logo: {
-          src: './src/assets/logo.svg',
-        },
+        // Linked from rootiest-icons' published set, like the manifest icons and
+        // the link-preview card below, so it follows the icon without a copy here.
+        // The header logo is drawn by the SiteTitle override for the same reason.
+        favicon: 'https://pages.rootiest.fyi/icons/color/rootiest-fish-config.svg',
         social: [
           {
             icon: 'code-branch',
@@ -46,6 +46,7 @@ export default defineConfig({
           },
         ],
         components: {
+          SiteTitle: './src/components/starlight/SiteTitle.astro',
           SocialIcons: './src/components/starlight/SocialIcons.astro',
           Footer: './src/components/starlight/Footer.astro',
         },

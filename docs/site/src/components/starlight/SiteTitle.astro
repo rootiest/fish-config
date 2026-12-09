@@ -1,0 +1,40 @@
+---
+// Starlight's SiteTitle with the logo linked from rootiest-icons' published
+// copy instead of a file in this repo, so the header follows the icon as soon
+// as rootiest-icons publishes a change (its docs/deployments.md lists this
+// link). Starlight's own `logo` option only takes a local file it can import,
+// so it is left unset and this component draws the image. The favicon in
+// astro.config.mjs and the web manifest link the same icon set.
+const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
+const logoSrc = 'https://pages.rootiest.fyi/icons/color/rootiest-fish-config.svg';
+---
+
+<a href={siteTitleHref} class="site-title sl-flex">
+	<img src={logoSrc} alt="" width="40" height="40" />
+	<span translate="no">{siteTitle}</span>
+</a>
+
+<style>
+	@layer starlight.core {
+		.site-title {
+			align-items: center;
+			gap: var(--sl-nav-gap);
+			font-size: var(--sl-text-h4);
+			font-weight: 600;
+			color: var(--sl-color-text-accent);
+			text-decoration: none;
+			white-space: nowrap;
+			min-width: 0;
+		}
+		span {
+			overflow: hidden;
+		}
+		img {
+			height: calc(var(--sl-nav-height) - 2 * var(--sl-nav-pad-y));
+			width: auto;
+			max-width: 100%;
+			object-fit: contain;
+			object-position: 0 50%;
+		}
+	}
+</style>
