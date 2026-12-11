@@ -66,6 +66,36 @@ local.fish is sourced at the end of config.fish with an existence check so
 the public config works cleanly on any machine without the private repo.
 local.fish in turn sources secrets.fish when it exists.
 
+## Prompt host icon
+
+The Starship prompt opens with an icon for the machine it runs on. By
+default that is the distro's icon (Arch, Debian, Ubuntu, Fedora and others,
+from `/etc/os-release`), or a generic Linux icon. To give a host its own
+icon, add it to `host-icons.tsv`, one host per line, the hostname then the
+icon, separated by tabs or spaces:
+
+    # host-icons.tsv
+    # hostname    icon
+    myserver      
+    laptop        󰌢
+
+The table is read from `$__fish_user_dots_path/host-icons.tsv`, then from
+`~/.config/fish/host-icons.tsv`, which is git-ignored for machines that do
+not carry the private directory. Hostnames compare case-insensitively, and
+a full domain name also matches its short name. A host with no entry keeps
+its distro icon.
+
+To set one machine's icon without the table, set `__fish_host_icon` there,
+universally or in that machine's own file. It wins over the table and takes
+effect on the next prompt:
+
+    set -U __fish_host_icon 
+
+The icon reaches Starship as `$STARSHIP_HOST_ICON`, so a Starship config
+older than this feature keeps its own icon. To switch to the bundled one,
+run `fish-deps install starship-config`: it keeps a backup of the old file
+(see Section 10, Installation).
+
 ## functions/
 
 Functions in `$__fish_user_dots_path/functions/` autoload in every shell

@@ -30,8 +30,22 @@ function fish_prompt
     # not the blank line — required for ov's section-delimiter to pin the right line.
     printf "\x1b]133;A\x07"
 
+    # Host icon for ${env_var.STARSHIP_HOST_ICON} (__fish_prompt_icon).
+    # Resolved here, not at source time, because user-dots machine files
+    # load after conf.d and may set $__fish_host_icon.
+    if not set -q __fish_prompt_icon_done
+        set -gx STARSHIP_HOST_ICON (__fish_prompt_icon)
+        set -g __fish_prompt_icon_done 1
+    end
+
     set -g STARSHIP_CMD_STATUS $last_status
     command starship prompt --status=$last_status --pipestatus=$pipestatus --jobs=(count (jobs -p))
 
     printf "\x1b]133;B\x07"
+end
+
+# A new or erased $__fish_host_icon (set -U on one machine) shows on the
+# next prompt, without a new shell.
+function __fish_prompt_icon_changed --on-variable __fish_host_icon
+    set -e __fish_prompt_icon_done
 end

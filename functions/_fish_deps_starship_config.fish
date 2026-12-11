@@ -27,9 +27,10 @@
 #   Every write is asked about first, through _fish_deps_ask, so --yes
 #   accepts and q stops the whole run.
 #
-#   The same file serves every distro: starship's os module picks the icon
-#   at runtime from [os.symbols], which maps Arch, CachyOS (to the Arch
-#   icon), Debian, Ubuntu and the rest.
+#   The same file serves every machine: the prompt's icon comes from fish
+#   through $STARSHIP_HOST_ICON (__fish_prompt_icon), a per-host icon when
+#   one is set, else the distro's (Arch, CachyOS, Debian, Ubuntu and the
+#   rest).
 #
 #   $__fish_deps_starship_default, when set, replaces the shipped file's
 #   path (for tests).
