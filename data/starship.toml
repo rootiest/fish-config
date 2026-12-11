@@ -3,9 +3,10 @@
 #
 # The default Starship prompt for this configuration. fish-deps install
 # copies it to $STARSHIP_CONFIG, else ~/.config/starship.toml, when no
-# config exists there yet; an existing one is never touched. The os module
-# picks the distro icon at runtime from [os.symbols], so this one file
-# serves every distro.
+# config exists there yet; an existing one is never touched. The host icon
+# comes from fish ($STARSHIP_HOST_ICON, see functions/__fish_prompt_icon.fish):
+# a per-host icon when one is set, else the distro's, so this one file serves
+# every machine.
 
 "$schema" = 'https://starship.rs/config-schema.json'
 
@@ -13,7 +14,7 @@ add_newline = false
 
 format = """
 [](red)\
-$os\
+${env_var.STARSHIP_HOST_ICON}\
 $username\
 [](bg:peach fg:red)\
 $directory\
@@ -42,32 +43,12 @@ $character"""
 
 palette = 'catppuccin_mocha'
 
-[os]
-disabled = false
+# Fish exports the icon on the first prompt. Other shells, which do not set
+# it, get the generic Linux icon.
+[env_var.STARSHIP_HOST_ICON]
+default = "󰌽"
 style = "bg:red fg:crust"
-
-[os.symbols]
-Windows = ""
-Ubuntu = "󰕈"
-SUSE = ""
-Raspbian = "󰐿"
-Mint = "󰣭"
-Macos = "󰀵"
-Manjaro = ""
-Linux = "󰌽"
-Gentoo = "󰣨"
-Fedora = "󰣛"
-Alpine = ""
-Amazon = ""
-Android = ""
-AOSC = ""
-Arch = "󰣇"
-Artix = "󰣇"
-CachyOS = "󰣇"
-CentOS = ""
-Debian = "󰣚"
-Redhat = "󱄛"
-RedHatEnterprise = "󱄛"
+format = "[$env_value]($style)"
 
 [username]
 show_always = true

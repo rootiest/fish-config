@@ -296,6 +296,8 @@ AGENTS/
 #   ────────────────────────────────────────────────────────
 /.cache_ggshield
 user-dots
+# Private hostname-to-icon table for the prompt (functions/__fish_prompt_icon.fish)
+/host-icons.tsv
 
 #   ──────────────────── Generated Docs Site ───────────────────
 docs/site/node_modules/
