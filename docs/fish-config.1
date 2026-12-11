@@ -6180,8 +6180,10 @@ The default this configuration is designed around ships as
 \f[V]data/starship.toml\f[R]: \f[V]fish-deps\f[R] install puts it in
 place when no config exists, and \f[V]fish-deps\f[R] install
 starship-config replaces an existing one, keeping a timestamped backup.
-The same file serves every distro, since Starship\[cq]s os module picks
-the distro icon at runtime (CachyOS shows the Arch icon).
+The same file serves every machine: its leading icon comes from fish
+through \f[V]$STARSHIP_HOST_ICON\f[R], a per-host icon when one is set,
+else the distro\[cq]s (CachyOS shows the Arch icon).
+See Section 11, Personalization, \[lq]Prompt host icon\[rq].
 .PP
 \f[V]conf.d/starship.fish\f[R] defines a \f[V]fish_prompt\f[R] wrapper
 that only activates when \f[V]starship\f[R] is in PATH and C3 overrides
@@ -7485,6 +7487,46 @@ an existence check so the public config works cleanly on any machine
 without the private repo.
 \f[V]local.fish\f[R] in turn sources \f[V]secrets.fish\f[R] when it
 exists.
+.SS Prompt host icon
+.PP
+The Starship prompt opens with an icon for the machine it runs on.
+By default that is the distro\[cq]s icon (Arch, Debian, Ubuntu, Fedora
+and others, from \f[V]/etc/os-release\f[R]), or a generic Linux icon.
+To give a host its own icon, add it to \f[V]host-icons.tsv\f[R], one
+host per line, the hostname then the icon, separated by tabs or spaces:
+.IP
+.nf
+\f[C]
+# host-icons.tsv
+# hostname    icon
+myserver      
+laptop        󰌢
+\f[R]
+.fi
+.PP
+The table is read from \f[V]$__fish_user_dots_path/host-icons.tsv\f[R],
+then from \f[V]\[ti]/.config/fish/host-icons.tsv\f[R], which is
+git-ignored for machines that do not carry the private directory.
+Hostnames compare case-insensitively, and a full domain name also
+matches its short name.
+A host with no entry keeps its distro icon.
+.PP
+To set one machine\[cq]s icon without the table, set
+\f[V]__fish_host_icon\f[R] there, universally or in that machine\[cq]s
+own file.
+It wins over the table and takes effect on the next prompt:
+.IP
+.nf
+\f[C]
+set -U __fish_host_icon 
+\f[R]
+.fi
+.PP
+The icon reaches Starship as \f[V]$STARSHIP_HOST_ICON\f[R], so a
+Starship config older than this feature keeps its own icon.
+To switch to the bundled one, run
+\f[V]fish-deps install starship-config\f[R]: it keeps a backup of the
+old file (see Section 10, Installation).
 .SS functions/
 .PP
 Functions in \f[V]$__fish_user_dots_path/functions/\f[R] autoload in
