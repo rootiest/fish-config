@@ -4793,6 +4793,10 @@ asset, and a pinned digest for `win32yank.exe`, whose upstream publishes none.
 A failed download or checksum mismatch aborts that install and reports
 failure, and leaves any copy already installed in place.
 
+If [spinbar](https://git.rootiest.dev/rootiest/spinbar) 0.3 or later is
+installed, downloads show a spinner. It is optional, and `fish-deps` does not
+manage it. Its `SPINBAR_SPINNER` variable picks the spinner's style.
+
 ## Unattended installs
 
 `fish-deps install --yes` answers every `fish-deps` prompt with its default
