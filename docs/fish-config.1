@@ -5917,6 +5917,11 @@ pinned digest for \f[V]win32yank.exe\f[R], whose upstream publishes
 none.
 A failed download or checksum mismatch aborts that install and reports
 failure, and leaves any copy already installed in place.
+.PP
+If spinbar (https://git.rootiest.dev/rootiest/spinbar) 0.3 or later is
+installed, downloads show a spinner.
+It is optional, and \f[V]fish-deps\f[R] does not manage it.
+Its \f[V]SPINBAR_SPINNER\f[R] variable picks the spinner\[cq]s style.
 .SS Unattended installs
 .PP
 \f[V]fish-deps install --yes\f[R] answers every \f[V]fish-deps\f[R]
