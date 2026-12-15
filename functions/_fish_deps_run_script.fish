@@ -33,7 +33,9 @@ function _fish_deps_run_script --argument-names url shell
     end
 
     set -l tmp (mktemp)
-    if not curl -fsSL --proto '=https' -o "$tmp" "$url"; or not test -s "$tmp"
+    if not __fish_spin --title "Downloading installer" --success "Downloaded installer" --error "Could not download installer" -- \
+            curl -fsSL --proto '=https' -o "$tmp" "$url"
+        or not test -s "$tmp"
         echo "  Download failed: $url (installer not run)" >&2
         rm -f "$tmp"
         return 1

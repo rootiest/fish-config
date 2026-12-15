@@ -13,6 +13,8 @@
 #   truncated transfer, digest mismatch, no hashing tool) DEST is removed,
 #   so a caller chaining `and chmod +x` never sees an unverified file.
 #
+#   Shows a spinner during the download if spinbar is installed.
+#
 #   Uses sha256sum, falling back to `shasum -a 256`. With neither present
 #   the download is refused rather than trusted.
 #
@@ -49,7 +51,9 @@ function _fish_deps_fetch_verified --argument-names url dest want
         return 1
     end
 
-    if not curl -fsSL --proto '=https' -o "$dest" "$url"
+    set -l name (path basename -- "$url")
+    if not __fish_spin --title "Downloading $name" --success "Downloaded $name" --error "Could not download $name" -- \
+            curl -fsSL --proto '=https' -o "$dest" "$url"
         echo "  Download failed: $url" >&2
         rm -f "$dest"
         return 1
