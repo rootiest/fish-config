@@ -35,6 +35,7 @@ vdir	tricks	aliases-tricks	command vdir	-	0	vdir --color=auto	-
 wget	tricks	aliases-tricks	command wget	-	0	wget -c	resumes partial downloads; an already complete file is kept rather than fetched again
 bash	bash	-	command bash	-	0	bash --rcfile $XDG_CONFIG_HOME/bash/bashrc	sets $SHELL while bash runs
 help	help	-	__original_help	-	0	help config opens config-help	only the argument config is intercepted
+export	export	-	__original_export	-	0	export with bash's -p, -n and -f flags	name=value sets the same variable as stock export; a spliced list (PATH=$PATH:/x) keeps every element instead of the last
 claude	claude	-	command claude	-	0	claude after agents-init and agents-vault	scaffolds AGENTS/ in the current repo before launch
 agy	agy	-	command agy	-	0	agy after agents-init and agents-vault	scaffolds AGENTS/ and maps -r/--resume to agy's own flags
 yt-dlp	yt-dlp	-	command yt-dlp	-	0	yt-dlp with embed and SponsorBlock defaults	adds embedding flags unless already given
