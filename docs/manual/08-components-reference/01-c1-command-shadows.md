@@ -24,6 +24,7 @@ all of these commands.
     grep/fgrep/egrep   forced --color=auto                    system grep variants
     dir / vdir         forced --color=auto                    system dir / vdir
     help config        intercepts "help config" → config-help  fish builtin help
+    export             bash flags (-p, -n, -f), keeps lists    fish stock export
     claude             ensures AGENTS/ is scaffolded before launch      command claude
     edit               multi-editor launcher (GUI/term + fallbacks)  $EDITOR/nvim/nano/vi
 
@@ -89,7 +90,8 @@ the everyday filesystem-inspection and -modification shadows.
 ## shell-tools
 
 `bash` (XDG bashrc + `$SHELL` reset), `less` (`$PAGER` fallback chain),
-and the `help config` interception.
+the `help config` interception, and `export` (bash's `-p`, `-n` and
+`-f` flags; `export PATH=$PATH:/x` keeps every element).
 
 ## dev-tools
 
@@ -127,6 +129,12 @@ toggle state:
                                                              for why the
                                                              wrapper keeps its
                                                              own backup copy.
+    export                   __original_export $argv       Same reason as
+                                                             help: the stock
+                                                             export is
+                                                             embedded too;
+                                                             conf.d/export.fish
+                                                             keeps the backup.
     edit                     (nothing to bypass to)         Purely our own
                                                              invention, no
                                                              stock command

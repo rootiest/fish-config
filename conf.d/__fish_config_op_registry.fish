@@ -42,6 +42,7 @@ set -g __fish_config_op_registry_keys \
     "done:" \
     "du:" \
     "edit:" \
+    "export:" \
     "first_run:first-run-bootstrap" \
     "first_run:first-run-greeting" \
     "fish_right_prompt:" \
@@ -113,6 +114,7 @@ set -g __fish_config_op_registry_values \
     integrations/notifications \
     aliases/filesystem \
     aliases/dev-tools \
+    aliases/shell-tools \
     autoexec/plugin-management \
     greeting/first-run \
     overrides/prompt \
