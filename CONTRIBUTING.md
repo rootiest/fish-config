@@ -826,6 +826,14 @@ every tracked file with a `sh`/`bash` shebang or a `.sh`/`.bash` extension.
 Without `shellcheck` installed it skips with a notice, except under CI
 (`$CI` set), where a missing `shellcheck` fails the suite.
 
+Workflow files are linted in CI rather than by the suite: the test job's
+`Lint workflows` step runs pinned releases of
+[actionlint](https://github.com/rhysd/actionlint) and ShellCheck over
+`.github/workflows/`, ShellCheck included for every `run:` block, on every
+event. Self-hosted runner labels it should accept go in
+`.github/actionlint.yaml`. To run it locally, put `actionlint` and
+`shellcheck` on `PATH` and run `actionlint` from the repository root.
+
 One more suite is informational: `tests/test-startup-budget.fish` times
 interactive starts of a copy of the config and prints a `WARN` line, never a
 failure, when the median is over a budget (wall time on a shared runner is too
