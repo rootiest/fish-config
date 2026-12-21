@@ -4,7 +4,8 @@ on:
   push:
     branches:
       - main
-    paths: &ci-paths
+    # ci-paths: the relevance steps below repeat this list in shell form.
+    paths:
       - "docs/manual/**"
       - "docs/build-manual.py"
       - "docs/manualtools.py"

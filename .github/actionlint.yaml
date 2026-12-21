@@ -1,0 +1,10 @@
+# Copyright (C) 2026 Rootiest
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# actionlint settings (the "Lint workflows" step in ci.yml).
+
+self-hosted-runner:
+  # Runner labels that exist only on the Gitea instance. `pages` is the
+  # runner allowed to mount the web root; ci.yml's publish job uses it.
+  labels:
+    - pages
