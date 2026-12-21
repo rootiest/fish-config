@@ -41,6 +41,7 @@ The configuration uses a structured file tree:
     │   ├── bash_expands.fish       Bash-style history expansion
     │   ├── command-shadows.fish    Keeps docs/command-shadows.json current
     │   ├── done.fish               Desktop notifications for long commands
+    │   ├── export.fish             Bash-compatible export (-p, -n, -f)
     │   ├── first_run.fish          One-time init: Fisher bootstrap, theme
     │   ├── fzf.fish                fzf key bindings and pickers
     │   ├── help.fish               help command for config topics
