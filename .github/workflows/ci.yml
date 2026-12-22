@@ -322,21 +322,19 @@ jobs:
 
   # Serves the site built by the docs job at https://fish.rootiest.fyi (and
   # fish-config.rootiest.fyi): Caddy serves the web root's fish-config/
-  # folder there. Runs on the "pages" runner, the only one allowed to mount
-  # that folder (/home/rootiest/docker/caddy/pages, its single
-  # valid_volumes entry). Staged next to the live copy and swapped in, so
-  # the site never shows a half-copied tree and removed pages disappear.
+  # folder there. Runs on Prometheus's runner and pipes the site over SSH
+  # to Atlas, whose pages-publish key may run only pages-receive: it stages
+  # the tree next to the live copy and swaps it in, so the site never shows
+  # a half-copied tree and removed pages disappear (rootiest-infra
+  # docs/pages-publish.md).
   publish:
     needs: docs
     if: |
       github.server_url != 'https://github.com' &&
       github.event_name != 'pull_request' &&
       needs.docs.result == 'success'
-    runs-on: pages
-    container:
-      image: docker.gitea.com/runner-images:ubuntu-latest
-      volumes:
-        - /home/rootiest/docker/caddy/pages:/pages
+    # Prometheus's runner: its job containers reach Atlas over the tailnet (rootiest-infra docs/pages-publish.md)
+    runs-on: prometheus
     steps:
       - name: Download built site
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -346,22 +344,25 @@ jobs:
 
       - name: Publish
         shell: bash
+        env:
+          PAGES_SSH_KEY: ${{ secrets.PAGES_SSH_KEY }}
+          PAGES_KNOWN_HOSTS: ${{ vars.PAGES_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           test -f site/index.html
-          dest="/pages/${GITHUB_REPOSITORY#*/}"
-          stage="$(mktemp -d /pages/.stage.XXXXXX)"
+          site="${GITHUB_REPOSITORY#*/}"
+          stage="$(mktemp -d)"
           trap 'rm -rf "$stage"' EXIT
           cp -a site/. "$stage/"
           find "$stage" -type d -exec chmod 755 {} +
           find "$stage" -type f -exec chmod 644 {} +
-          # Files belong to the server user (uid 1000), not the job's root.
-          chown -R 1000:1000 "$stage"
-          # Hidden unique name: "<repo>.old" could be another live site.
-          old="$(mktemp -u /pages/.old.XXXXXX)"
-          [ -e "$dest" ] && mv "$dest" "$old"
-          mv "$stage" "$dest"
-          rm -rf "$old"
+          # Atlas's pages-publish key may run only pages-receive, which swaps the tree in as pages/<site>/ (rootiest-infra docs/pages-publish.md).
+          key="$(mktemp)" hosts="$(mktemp)"
+          trap 'rm -rf "$stage" "$key" "$hosts"' EXIT
+          printf '%s\n' "$PAGES_SSH_KEY" >"$key"
+          printf '%s\n' "$PAGES_KNOWN_HOSTS" >"$hosts"
+          tar -C "$stage" -czf - . | ssh -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$hosts" rootiest@100.113.47.58 publish "$site"
           echo "https://fish.rootiest.fyi/"
 
   # Stand-in for the GitHub mirror so the commit gets a completed status
