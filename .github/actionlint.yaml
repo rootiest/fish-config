@@ -4,7 +4,8 @@
 # actionlint settings (the "Lint workflows" step in ci.yml).
 
 self-hosted-runner:
-  # Runner labels that exist only on the Gitea instance. `pages` is the
-  # runner allowed to mount the web root; ci.yml's publish job uses it.
+  # Runner labels that exist only on the Gitea instance. ci.yml's publish
+  # job runs on `prometheus`, whose job containers reach Atlas over the
+  # tailnet to publish the site (rootiest-infra docs/pages-publish.md).
   labels:
-    - pages
+    - prometheus
