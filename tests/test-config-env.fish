@@ -7,9 +7,11 @@
 #     literal text "not a tty"
 #   * EXINIT carries no dangling `| source` with an empty target
 #   * CLAUDE_CODE_NO_FLICKER honours the C3 (overrides) guard
+#   * the telemetry opt-outs are exported everywhere except in the login shell
+#     the Claude desktop app reads its environment from
 #
 # Runs isolated (no `# MODE:` marker). config.fish itself is far too heavy to
-# execute here (Fisher bootstrap, distro config, plugins), so the three blocks
+# execute here (Fisher bootstrap, distro config, plugins), so the blocks
 # under test are cut out of the real file by their guard lines and sourced
 # from a throwaway file NAMED config.fish -- the guards identify themselves
 # with (status basename), so the name is load-bearing. The extraction is
@@ -44,18 +46,24 @@ set -l exinit_src (string match -r -- '^set -q EXINIT;.*' <$repo_root/config.fis
 set -l gpg_src (_cut_block '^    if __fish_config_op_enabled .*pager-editor-gpg' '    end')
 set -l flicker_src (_cut_block '^    if __fish_config_op_enabled .*claude-no-flicker' '    end')
 
+set -l privacy_src (_cut_block '^if __fish_config_op_enabled .*privacy' end)
+
 check "EXINIT line found" true (test -n "$exinit_src"; and echo true; or echo false)
 check "GPG_TTY block found" true (string match -q '*GPG_TTY*' -- $gpg_src; and echo true; or echo false)
 check "NO_FLICKER block found" true (string match -q '*CLAUDE_CODE_NO_FLICKER*' -- $flicker_src; and echo true; or echo false)
+check "privacy block found" true (string match -q '*DO_NOT_TRACK*' -- $privacy_src; and echo true; or echo false)
+check "only one privacy block" 1 (string match -r -- '^\s*if __fish_config_op_enabled .*privacy' <$repo_root/config.fish | count)
 
 printf '%s\n' $exinit_src >$work/exinit.fish
 printf '%s\n' $gpg_src >$work/gpg.fish
 printf '%s\n' $flicker_src >$work/flicker.fish
+printf '%s\n' $privacy_src >$work/privacy.fish
 # Same text, but under the name the guards identify themselves with.
-mkdir -p $work/exinit $work/gpg $work/flicker
+mkdir -p $work/exinit $work/gpg $work/flicker $work/privacy
 cp $work/exinit.fish $work/exinit/config.fish
 cp $work/gpg.fish $work/gpg/config.fish
 cp $work/flicker.fish $work/flicker/config.fish
+cp $work/privacy.fish $work/privacy/config.fish
 
 # Child preamble: the fork's guard code and registry, no guard variables.
 set -g pre "set -p fish_function_path $repo_root/functions
@@ -143,6 +151,32 @@ check "registered in the C3 environment sub-category" overrides/environment \
         source $repo_root/conf.d/__fish_config_op_registry.fish
         __fish_config_op_registry_lookup config claude-no-flicker
     end)
+
+section "config env: telemetry opt-outs (C3 privacy)"
+
+# Reports what a child process sees, since that is what the desktop app reads:
+# UNSET is a variable missing from the environment, as opposed to an empty one.
+function _privacy --argument-names setup
+    command fish --no-config -c "$pre
+set -e DO_NOT_TRACK DISABLE_TELEMETRY CLAUDE_CODE_SHELL_PREFIX CLAUDE_DESKTOP_RESOLVING_ENVIRONMENT
+$setup
+source $work/privacy/config.fish
+command sh -c 'echo \"\${DO_NOT_TRACK-UNSET}|\${DISABLE_TELEMETRY-UNSET}|\${CLAUDE_CODE_SHELL_PREFIX-UNSET}\"'" 2>&1
+end
+
+set -l probe 'set -gx CLAUDE_DESKTOP_RESOLVING_ENVIRONMENT 1'
+set -l inherited 'set -gx DO_NOT_TRACK 1; set -gx DISABLE_TELEMETRY 1'
+set -l helper $__fish_config_dir/scripts/claude-shell-prefix
+
+check "default: both exported as 1, no prefix" "1|1|UNSET" (_privacy '')
+check "desktop probe: both empty, prefix set" "||$helper" (_privacy "$probe")
+check "desktop probe: inherited opt-outs are emptied" "||$helper" (_privacy "$probe; $inherited")
+check "desktop probe: an existing prefix is left alone" "||/my/prefix" \
+    (_privacy "$probe; set -gx CLAUDE_CODE_SHELL_PREFIX /my/prefix")
+check "overrides off: nothing exported" "UNSET|UNSET|UNSET" (_privacy 'set -g __fish_config_op_overrides 0')
+check "overrides off: desktop probe changes nothing" "1|1|UNSET" \
+    (_privacy "$probe; $inherited; set -g __fish_config_op_overrides 0")
+check "the prefix helper is executable" true (test -x $repo_root/scripts/claude-shell-prefix; and echo true; or echo false)
 
 command rm -rf $work
 report

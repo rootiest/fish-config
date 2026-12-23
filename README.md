@@ -382,7 +382,7 @@ Each generated function keeps its answers (its recipe) as settings at the top of
 
 ### Session-wide variables
 
-Variables set in `config.fish` only reach programs started from fish. Apps launched from the desktop (IDEs, the Claude desktop app, systemd user services) never see them. `session-env` writes chosen groups from `data/session-env.tsv` to `~/.config/environment.d/fish-config.conf`, which systemd applies to your whole session at the next login.
+Variables set in `config.fish` only reach programs started from fish. Apps launched from the desktop (IDEs, systemd user services) never see them. `session-env` writes chosen groups from `data/session-env.tsv` to `~/.config/environment.d/fish-config.conf`, which systemd applies to your whole session at the next login.
 
 | Command | Action |
 |---|---|
@@ -406,7 +406,7 @@ The file records the selection in its header: `# groups:` lists the groups, and 
 
 Known limits: `environment.d` applies at login (use `--now` for programs started afterwards); hooks and MCP servers spawned by claude do not get the privacy variables, because putting them in claude's own environment disables its feature flags and there is no central setting for spawned processes. Set them per server (`env` in `.mcp.json` or `claude mcp add --env`) and per hook (an `env NAME=value` prefix in the command).
 
-`privacy` is opt-in: claude-code turns off its feature flags (and Remote Control) when `DO_NOT_TRACK` or `DISABLE_TELEMETRY` is set, and a desktop-launched claude has no wrapper to strip them.
+`privacy` is opt-in: claude-code turns off its feature flags (and Remote Control) when `DO_NOT_TRACK` or `DISABLE_TELEMETRY` is set. The `claude` wrapper strips them, and `config.fish` leaves them empty for the Claude desktop app when your login shell is fish; a claude started any other way gets them.
 
 ---
 

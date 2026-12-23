@@ -2,10 +2,11 @@
 # Copyright (C) 2026 Rootiest
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# CLAUDE_CODE_SHELL_PREFIX helper, set by functions/claude.fish.
+# CLAUDE_CODE_SHELL_PREFIX helper, set by functions/claude.fish and, for the
+# Claude desktop app, by the privacy block in config.fish.
 #
-# The claude wrapper strips DO_NOT_TRACK and DISABLE_TELEMETRY from the
-# claude process so its feature flags (and Remote Control) keep working.
+# Both keep DO_NOT_TRACK and DISABLE_TELEMETRY out of the claude process so
+# its feature flags (and Remote Control) keep working.
 # Without this helper, everything claude runs would inherit that stripped
 # environment too. Claude Code invokes the prefix as `<prefix> <script>`,
 # where <script> is the full command it would otherwise hand to its shell

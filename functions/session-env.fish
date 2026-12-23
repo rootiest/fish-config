@@ -21,8 +21,8 @@
 # DESCRIPTION
 #   Exports fish-config variables to the whole login session, not just fish.
 #   Variables set in config.fish only reach processes started from fish;
-#   anything launched from the desktop (IDEs, the Claude desktop app,
-#   systemd user services) never sees them. install writes the selected
+#   anything launched from the desktop (IDEs, systemd user services)
+#   never sees them. install writes the selected
 #   variables from data/session-env.tsv to
 #   ~/.config/environment.d/fish-config.conf, which systemd applies to
 #   the user session at the next login. uninstall removes that file. The
