@@ -113,9 +113,25 @@ set -q WORDLIST; or set -gx WORDLIST "$XDG_CONFIG_HOME/hunspell_en_US"
 #   ───────────────────────── Privacy variables ────────────────────────────
 # Global telemetry opt-out variables (C3 overrides: privacy)
 # Various CLI tools, runtimes, and AI-agent tools respect these variables.
+#
+# Exception: the Claude desktop app starts a login shell to read the user's
+# environment, marks it with CLAUDE_DESKTOP_RESOLVING_ENVIRONMENT, and hands
+# the result to its claude sessions. claude turns off its feature flags, and
+# Remote Control with them, when either opt-out is set, so that one shell
+# leaves them empty. As in functions/claude.fish, the commands claude runs
+# get the opt-out back through CLAUDE_CODE_SHELL_PREFIX.
 if __fish_config_op_enabled (status basename) privacy
-    set -gx DO_NOT_TRACK 1
-    set -gx DISABLE_TELEMETRY 1
+    if set -q CLAUDE_DESKTOP_RESOLVING_ENVIRONMENT
+        # Empty, not erased: the app lays these over its own environment, so
+        # an erased variable would let a value it inherited through.
+        set -gx DO_NOT_TRACK ""
+        set -gx DISABLE_TELEMETRY ""
+        set -q CLAUDE_CODE_SHELL_PREFIX
+        or set -gx CLAUDE_CODE_SHELL_PREFIX $__fish_config_dir/scripts/claude-shell-prefix
+    else
+        set -gx DO_NOT_TRACK 1
+        set -gx DISABLE_TELEMETRY 1
+    end
 end
 
 #   ─────────────────────────── Pager variables ────────────────────────────

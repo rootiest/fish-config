@@ -72,3 +72,9 @@ feature flag. Commands claude runs through its Bash tool get both
 variables back via `CLAUDE_CODE_SHELL_PREFIX` (unless you set that
 yourself); claude's hooks and MCP servers run without them.
 
+The Claude desktop app never goes through that wrapper. It starts a login
+shell to read your environment and passes the result to its sessions. When
+that shell is fish, `config.fish` recognizes it by
+`CLAUDE_DESKTOP_RESOLVING_ENVIRONMENT` and leaves both variables empty, with
+the same `CLAUDE_CODE_SHELL_PREFIX`. Restart the app to pick up a change.
+
