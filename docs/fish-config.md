@@ -76,7 +76,7 @@ The configuration uses a structured file tree:
     ├── completions/                Tab completion scripts, autoloaded on demand
     ├── scripts/                    Helper scripts and tools
     │   ├── agents-tools/           AGENTS.md git hooks and version-bump
-    │   ├── claude-shell-prefix     Strips telemetry opt-outs for claude
+    │   ├── claude-shell-prefix     Restores telemetry opt-outs for claude
     │   ├── clean_progress_log.py   Strips typescript animations for clean logs
     │   ├── cli-agent.md            System prompt for the terminal assistant
     │   ├── config-settings-tui.py  curses front-end for config-settings
@@ -2232,8 +2232,8 @@ functions). They are active in all interactive sessions.
 
     Exports fish-config variables to the whole login session, not just fish.
     Variables set in config.fish only reach processes started from fish;
-    anything launched from the desktop (IDEs, the Claude desktop app,
-    systemd user services) never sees them. install writes the selected
+    anything launched from the desktop (IDEs, systemd user services)
+    never sees them. install writes the selected
     variables from data/session-env.tsv to
     ~/.config/environment.d/fish-config.conf, which systemd applies to
     the user session at the next login. uninstall removes that file. The
@@ -5480,6 +5480,12 @@ and Remote Control (`/remote-control`, `--remote-control`) depends on a
 feature flag. Commands `claude` runs through its Bash tool get both
 variables back via `CLAUDE_CODE_SHELL_PREFIX` (unless you set that
 yourself); `claude`'s hooks and MCP servers run without them.
+
+The Claude desktop app never goes through that wrapper. It starts a login
+shell to read your environment and passes the result to its sessions. When
+that shell is fish, `config.fish` recognizes it by
+`CLAUDE_DESKTOP_RESOLVING_ENVIRONMENT` and leaves both variables empty, with
+the same `CLAUDE_CODE_SHELL_PREFIX`. Restart the app to pick up a change.
 
 ## C4 — Terminal and Tool Integration
 
