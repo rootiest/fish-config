@@ -65,7 +65,7 @@ The configuration uses a structured file tree:
     ├── completions/                Tab completion scripts, autoloaded on demand
     ├── scripts/                    Helper scripts and tools
     │   ├── agents-tools/           AGENTS.md git hooks and version-bump
-    │   ├── claude-shell-prefix     Strips telemetry opt-outs for claude
+    │   ├── claude-shell-prefix     Restores telemetry opt-outs for claude
     │   ├── clean_progress_log.py   Strips typescript animations for clean logs
     │   ├── cli-agent.md            System prompt for the terminal assistant
     │   ├── config-settings-tui.py  curses front-end for config-settings
