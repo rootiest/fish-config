@@ -830,7 +830,7 @@ Workflow files are linted in CI rather than by the suite: the test job's
 `Lint workflows` step runs pinned releases of
 [actionlint](https://github.com/rhysd/actionlint) and ShellCheck over
 `.github/workflows/`, ShellCheck included for every `run:` block, on every
-event. Self-hosted runner labels it should accept go in
+event. Self-hosted runner labels and findings it should accept go in
 `.github/actionlint.yaml`. To run it locally, put `actionlint` and
 `shellcheck` on `PATH` and run `actionlint` from the repository root.
 

@@ -58,15 +58,37 @@ jobs:
   # the repo secrets, pushing back to Gitea), so they are gated to Gitea
   # and the github-mirror job at the bottom stands in on GitHub instead.
   #
-  # They run on ubuntu-latest, which every Gitea runner serves, so a job
-  # takes whichever runner is free instead of queueing behind one host.
-  # Because the toolchain comes from the container image, the runner's own
-  # image no longer matters.
-  test:
+  # Jobs run on ubuntu-latest, which every shared Gitea runner serves, so a
+  # job takes whichever runner is free instead of queueing behind one host.
+  # The test job is the exception (see pick, next). Because the toolchain
+  # comes from the container image, the runner's own image does not matter.
+
+  # Picks the test job's runner: zephyrus (the workstation, the fastest of
+  # them) when it is online and free, else ubuntu-latest.
+  # A pull request from a fork gets no secrets, so it takes the fallback.
+  pick:
     if: |
       github.server_url != 'https://github.com' &&
       (github.event_name != 'workflow_dispatch' || github.event.inputs.job == 'all' || github.event.inputs.job == 'test')
     runs-on: ubuntu-latest
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - id: pick
+        uses: https://git.rootiest.dev/rootiest/runner-picker@v1
+        with:
+          token: ${{ secrets.RUNNER_PICKER_TOKEN }}
+
+  test:
+    needs: pick
+    # !cancelled() and the || below keep the tests running when pick itself
+    # fails: a skipped test job must not stand in for a passed one, since
+    # main's branch protection relies on it.
+    if: |
+      !cancelled() &&
+      github.server_url != 'https://github.com' &&
+      (github.event_name != 'workflow_dispatch' || github.event.inputs.job == 'all' || github.event.inputs.job == 'test')
+    runs-on: ${{ needs.pick.outputs.runner || 'ubuntu-latest' }}
     # Prebuilt image (fish 4.x, pandoc, node 24, ...) from the fish-config-ci
     # repo: replaces the per-run apt/PPA install steps.
     container:

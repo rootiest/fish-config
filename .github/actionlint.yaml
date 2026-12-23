@@ -9,3 +9,10 @@ self-hosted-runner:
   # tailnet to publish the site (rootiest-infra docs/pages-publish.md).
   labels:
     - prometheus
+
+paths:
+  .github/workflows/**/*.yml:
+    ignore:
+      # Gitea loads an action from another server by URL; actionlint knows
+      # only GitHub's owner/repo form.
+      - 'specifying action "https://git\.rootiest\.dev/[^"]+@[^"]+" in invalid format'
