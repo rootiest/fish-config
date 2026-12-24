@@ -146,11 +146,12 @@ one-time-per-session reminder. Manage it with:
 | `kitty-logging status` | Show whether it's wired, the watcher version, and C5 state |
 | `kitty-logging dismiss` | Stop the per-session reminder without installing |
 
-`install` adds a clearly-marked managed block to `kitty.conf` and comments out
-any conflicting `watcher` line. It affects **new** Kitty windows (existing
-windows keep their current watcher until restarted). With C5 logging off the
-watcher is inert without needing to be uninstalled, and the reminder stays
-silent until you enable logging.
+`install` adds a clearly-marked managed block to `kitty.conf`. It comments out
+other watchers that log scrollback, such as an old `watcher.py`, and leaves
+unrelated watchers running. It affects **new** Kitty windows (existing windows
+keep their current watcher until restarted). With C5 logging off the watcher is
+inert without needing to be uninstalled, and the reminder stays silent until you
+enable logging.
 
 ---
 
