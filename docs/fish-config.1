@@ -5215,9 +5215,8 @@ kitty-logging status
 \f[R]
 .fi
 .PP
-\f[B]Dependencies:\f[R] \f[V]kitty\f[R],
-\f[V]__kitty_logging_conflicts\f[R], \f[V]__kitty_logging_dir\f[R],
-\f[V]__kitty_logging_has_watcher\f[R], \f[V]__kitty_logging_version\f[R]
+\f[B]Dependencies:\f[R] \f[V]kitty\f[R], \f[V]__kitty_logging_dir\f[R],
+\f[V]__kitty_logging_version\f[R], \f[V]__kitty_logging_watchers\f[R]
 .PP
 \f[B]Classification:\f[R] \f[V]bypasses-shadow(grep,mkdir,rm)\f[R]
 .SS ld
@@ -6921,6 +6920,7 @@ Inside Kitty, a non-blocking per-session reminder points first-time
 users at \f[V]kitty-logging install\f[R] until they install or run
 \f[V]kitty-logging dismiss\f[R]; the reminder is itself gated on C5, so
 it stays silent until you enable logging.
+Unrelated watchers in \f[V]kitty.conf\f[R] don\[cq]t hide it.
 Install affects new Kitty windows only; runtime disable is still handled
 by the \f[V].logging_disabled\f[R] sentinel.
 .PP
