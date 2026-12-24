@@ -53,7 +53,13 @@ if status is-interactive
                 if test $is_dir -eq 0
                     _zoxide_cd $argv[-1]
                 else
-                    set -l result (command zoxide query -- $argv)
+                    # Tab completion ends a directory with a slash, but zoxide
+                    # matches that slash literally: "foo/" skips /a/foo itself
+                    # and finds /a/foo/bar. Drop it from the last keyword only;
+                    # in an earlier one it still means "ends with foo".
+                    set -l query $argv
+                    set query[-1] (string replace -r '(.)/+$' '$1' -- $query[-1])
+                    set -l result (command zoxide query -- $query)
                     and _zoxide_cd $result
                 end
             end
