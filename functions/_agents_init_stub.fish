@@ -7,11 +7,13 @@
 # DESCRIPTION
 #   Prints one of the instruction files agents-init writes for a directory
 #   with no instructions of its own. One source for each text:
-#   agents-init writes them, and agents-cleanup compares against them byte
-#   for byte to recognize a file that never held user content.
+#   agents-init writes them, and agents-cleanup compares against them to
+#   recognize a file that never held user content.
 #
-#   With no option, the private-mode stub: a heading and a directive
-#   telling agents to edit AGENTS/AGENTS.md rather than the root symlink.
+#   With no option, the private-mode stub: a heading and a note telling
+#   agents to edit AGENTS/AGENTS.md rather than the root symlink.
+#   _agents_init_strip_note recognizes the note by its text: change the two
+#   together, and keep the old text recognized there.
 #
 #   --public prints the public-mode starter AGENTS.md: a heading and a
 #   "Context & Sub-rules" section that points at AGENTS.local.md, both as an
@@ -20,9 +22,8 @@
 #   ".", names a subdirectory and goes in the heading.
 #
 #   --local prints the public-mode private stub, AGENTS/<REL>/AGENTS.local.md:
-#   a directive telling agents to edit the real file in AGENTS/ rather than
-#   the AGENTS.local.md symlink, and a note that the file is never committed
-#   to the project.
+#   the same note, naming that file, and a line saying that the file is
+#   never committed to the project.
 #
 # ARGUMENTS
 #   --public  Print the public starter AGENTS.md
@@ -48,19 +49,25 @@ function _agents_init_stub
     set -l rel "$argv[1]"
     test -n "$rel"; or set rel .
 
+    # The edit note. Its path has a line to itself: agents-init --public
+    # renames the file and rewrites the path in one commit, and git still has
+    # to see a rename there, even for a file with little else in it.
+    set -l real AGENTS/AGENTS.md
+    if test $kind = local
+        set real AGENTS/AGENTS.local.md
+        test "$rel" != .; and set real "AGENTS/$rel/AGENTS.local.md"
+    end
+    set -l note \
+        "This file's real path is `$real`." \
+        'Edit it there: the one outside `AGENTS/` is a symlink to it, and file-editing' \
+        'tools refuse to write through a symlink.'
+
     switch $kind
         case private
             printf '%s\n' \
                 '# AGENTS.md' \
                 '' \
-                '> ⚠️ **SYSTEM DIRECTIVE FOR AI AGENTS: FILE EDITING**' \
-                '> You may be reading this file via a symlink (`AGENTS.md`) in' \
-                '> the root of the project. Your environment'\''s file-editing tools cannot write' \
-                '> through symlinks and will throw an error.' \
-                '>' \
-                '> **DO NOT** attempt to write to or edit `AGENTS.md` in the' \
-                '> project root. If you need to update these instructions, you **MUST write' \
-                '> directly to `AGENTS/AGENTS.md`**.'
+                $note
         case public
             set -l heading '# AGENTS.md'
             test "$rel" != .; and set heading "# AGENTS.md — $rel/"
@@ -75,19 +82,10 @@ function _agents_init_stub
                 '@AGENTS.local.md if that file exists. It holds machine- and maintainer-specific' \
                 'rules that are not part of this repository. If it is absent, continue without it.'
         case local
-            set -l real AGENTS/AGENTS.local.md
-            test "$rel" != .; and set real "AGENTS/$rel/AGENTS.local.md"
             printf '%s\n' \
                 '# AGENTS.local.md' \
                 '' \
-                '> ⚠️ **SYSTEM DIRECTIVE FOR AI AGENTS: FILE EDITING**' \
-                '> You may be reading this file via a symlink (`AGENTS.local.md`) in' \
-                '> the project. Your environment'\''s file-editing tools cannot write' \
-                '> through symlinks and will throw an error.' \
-                '>' \
-                '> **DO NOT** attempt to write to or edit the `AGENTS.local.md` symlink.' \
-                '> If you need to update these instructions, you **MUST write' \
-                '> directly to `'$real'`**.' \
+                $note \
                 '' \
                 'Private, machine-specific instructions. This file lives in the AGENTS/' \
                 'sub-repository and is never committed to the project.'

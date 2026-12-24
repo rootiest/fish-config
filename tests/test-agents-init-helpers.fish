@@ -18,6 +18,7 @@
 # Usage: fish tests/test-agents-init-helpers.fish
 
 source (realpath (dirname (status filename)))/lib.fish
+source (realpath (dirname (status filename)))/old-agents-stubs.fish
 set -p fish_function_path $repo_root/functions
 
 set -gx GIT_AUTHOR_NAME t
@@ -302,6 +303,32 @@ _agents_init_sync_public $r $r/AGENTS functions >/dev/null 2>&1
 check "mkdir failure -> 1" 1 $status
 check "mkdir failure: blocking file untouched" "not a dir" (cat $r/AGENTS)
 
+#   ─────────────────────── _agents_init_strip_note ────────────────
+
+section _agents_init_strip_note
+
+set -l local_rest '# AGENTS.local.md' '' \
+    'Private, machine-specific instructions. This file lives in the AGENTS/' \
+    'sub-repository and is never committed to the project.'
+for stub in _agents_init_stub 'old_agents_stub claude' 'old_agents_stub root'
+    set -l cmd (string split ' ' -- $stub)
+    set -l got ($cmd | _agents_init_strip_note; echo "rc=$pipestatus[2]")
+    check "$stub: only the heading is left" '# AGENTS.md  rc=0' "$got"
+end
+for stub in '_agents_init_stub --local' '_agents_init_stub --local a/b' 'old_agents_stub local' 'old_agents_stub local a/b'
+    set -l cmd (string split ' ' -- $stub)
+    set -l got ($cmd | _agents_init_strip_note; echo "rc=$pipestatus[2]")
+    check "$stub: heading and privacy line are left" "$local_rest rc=0" "$got"
+end
+set -l got (printf '%s\n' '# Mine' '' '> a quote' '' text | _agents_init_strip_note; echo "rc=$pipestatus[2]")
+check "no note: unchanged, exits 1" '# Mine  > a quote  text rc=1' "$got"
+set -l got (begin; printf '%s\n' '> a quote' ''; _agents_init_stub; echo mine; end | _agents_init_strip_note)
+check "note after a user's quote, text right below: only the note goes" '> a quote  # AGENTS.md  mine' "$got"
+set -l got (_agents_init_stub | string replace 'Edit it there' 'Edit it here' | _agents_init_strip_note; echo "rc=$pipestatus[3]")
+check "reworded note: left alone" 1 (string match -rg '^rc=(.*)' -- $got)
+set -l got (printf '' | _agents_init_strip_note; echo "rc=$pipestatus[2]")
+check "empty input: exits 1, prints nothing" rc=1 "$got"
+
 #   ─────────────────────── _agents_init_migrate_public ────────────────
 
 section "_agents_init_migrate_public: preconditions refuse before any change"
@@ -412,7 +439,7 @@ check "functions: local link" ../AGENTS/functions/AGENTS.local.md (readlink $r/f
 check "functions: mirror link" ../../functions/AGENTS.md (readlink $r/AGENTS/functions/AGENTS.md)
 
 check "docs: unrelated directive kept as is" true (yes_no grep -qF '`somewhere/else.md`' $r/AGENTS/docs/AGENTS.local.md)
-check "docs: warned to check by hand" true (yes_no string match -q '*docs/AGENTS.local.md has an edit directive*' -- "$err")
+check "docs: warned to check by hand" true (yes_no string match -q '*docs/AGENTS.local.md has an edit note*' -- "$err")
 
 check "scratch (untracked): moved" PRIVATE-SCRATCH (cat $r/AGENTS/scratch/AGENTS.local.md)
 check "scratch: public starter created" true (yes_no test -f $r/scratch/AGENTS.md -a ! -L $r/scratch/AGENTS.md)
@@ -449,6 +476,20 @@ set -l r (private_project)
 _agents_init_migrate_public $r $r/AGENTS >/dev/null 2>&1
 check "stub: exits 0" 0 $status
 check "stub: becomes the local stub" (_agents_init_stub --local . | string collect) (string collect <$r/AGENTS/AGENTS.local.md)
+
+# So are the stubs older versions wrote.
+for kind in claude root
+    set -l r (private_project)
+    old_agents_stub $kind >$r/AGENTS/AGENTS.md
+    _agents_init_migrate_public $r $r/AGENTS >/dev/null 2>&1
+    check "old $kind stub: becomes the local stub" (_agents_init_stub --local . | string collect) (string collect <$r/AGENTS/AGENTS.local.md)
+end
+
+# With user content below it, the note stays and names the new file.
+set -l r (private_project)
+echo PRIVATE >>$r/AGENTS/AGENTS.md
+_agents_init_migrate_public $r $r/AGENTS >/dev/null 2>&1
+check "edited stub: note retargeted, content kept" (begin; echo '# AGENTS.md'; _agents_init_stub --local . | string match -e -v '# AGENTS' | head -n 4; echo PRIVATE; end | string collect) (string collect <$r/AGENTS/AGENTS.local.md)
 
 # An existing AGENTS.local.md in the mirror blocks that directory's rename.
 set -l r (private_project)

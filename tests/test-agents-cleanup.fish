@@ -13,6 +13,7 @@
 # Usage: fish tests/test-agents-cleanup.fish
 
 source (realpath (dirname (status filename)))/lib.fish
+source (realpath (dirname (status filename)))/old-agents-stubs.fish
 set -p fish_function_path $repo_root/functions
 
 set -gx GIT_AUTHOR_NAME t
@@ -283,6 +284,54 @@ agents-init --private --silent 2>/dev/null
 agents-cleanup --silent 2>/dev/null
 popd >/dev/null
 check "directive: blockquote and its trailing blank line removed" (printf '%s\n' '# Title' '' body | string collect) (string collect <$t1/AGENTS.md)
+
+section "agents-cleanup: edit note stripped from a user AGENTS.md"
+fresh_state
+set -l t2 (new_repo)
+pushd $t2 >/dev/null
+agents-init --private --silent 2>/dev/null
+# Right below the note, with no blank line between: still the user's text.
+echo user-rule >>$t2/AGENTS/AGENTS.md
+agents-cleanup --silent 2>/dev/null
+popd >/dev/null
+check "edit note: removed, text right below it kept" (printf '%s\n' '# AGENTS.md' '' user-rule | string collect) (string collect <$t2/AGENTS.md)
+
+section "agents-cleanup: untouched stubs from older versions"
+for kind in claude root
+    fresh_state
+    set -l o (new_repo)
+    pushd $o >/dev/null
+    agents-init --private --silent 2>/dev/null
+    old_agents_stub $kind >$o/AGENTS/AGENTS.md
+    agents-cleanup --silent 2>/dev/null
+    popd >/dev/null
+    check "old $kind stub: AGENTS/ removed" false (test -e $o/AGENTS; and echo true; or echo false)
+    check "old $kind stub: deleted, no bare heading left" false (test -e $o/AGENTS.md; and echo true; or echo false)
+end
+fresh_state
+set -l o (new_repo)
+mkdir -p $o/sub
+echo sub-public >$o/sub/AGENTS.md
+pushd $o >/dev/null
+agents-init --silent 2>/dev/null
+old_agents_stub local >$o/AGENTS/AGENTS.local.md
+old_agents_stub local sub >$o/AGENTS/sub/AGENTS.local.md
+agents-init --silent 2>/dev/null
+agents-cleanup --silent 2>/dev/null
+popd >/dev/null
+check "old local stub: AGENTS/ removed" false (test -e $o/AGENTS; and echo true; or echo false)
+check "old local stub: deleted (root)" false (test -e $o/AGENTS.local.md; and echo true; or echo false)
+check "old local stub: deleted (child)" false (test -e $o/sub/AGENTS.local.md; and echo true; or echo false)
+
+section "agents-cleanup: a bare heading without a note is the user's"
+fresh_state
+set -l bh (new_repo)
+echo '# AGENTS.md' >$bh/AGENTS.md
+pushd $bh >/dev/null
+agents-init --private --silent 2>/dev/null
+agents-cleanup --silent 2>/dev/null
+popd >/dev/null
+check "bare heading: kept" '# AGENTS.md' (string collect <$bh/AGENTS.md)
 
 section "agents-cleanup: --drop-extras"
 fresh_state
@@ -639,7 +688,7 @@ check "public cleanup: AGENTS/ removed" false (test -e $pub/AGENTS; and echo tru
 check "public cleanup: root public file untouched" (_agents_init_stub --public | string collect) (string collect <$pub/AGENTS.md)
 check "public cleanup: child public file untouched" sub-public (cat $pub/sub/AGENTS.md)
 check "public cleanup: root private file restored as a real file" true (test -f $pub/AGENTS.local.md -a ! -L $pub/AGENTS.local.md; and grep -qF root-secret $pub/AGENTS.local.md; and echo true; or echo false)
-check "public cleanup: its directive stripped" false (grep -qF 'SYSTEM DIRECTIVE' $pub/AGENTS.local.md; and echo true; or echo false)
+check "public cleanup: its edit note stripped" false (grep -qF 'real path is' $pub/AGENTS.local.md; and echo true; or echo false)
 check "public cleanup: child private file restored" sub-secret (cat $pub/sub/AGENTS.local.md)
 check "public cleanup: root private file still ignored" 0 (git -C $pub check-ignore -q --no-index AGENTS.local.md; echo $status)
 check "public cleanup: child private file still ignored" 0 (git -C $pub check-ignore -q --no-index sub/AGENTS.local.md; echo $status)

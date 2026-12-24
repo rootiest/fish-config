@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # DEPENDENCIES
-#   _agents_init_stub, _agents_init_sync_public
+#   _agents_init_strip_note, _agents_init_stub, _agents_init_sync_public
 #
 # CLASSIFICATION
 #   self-limiting(rm,mkdir,grep), bypasses-shadow(mv)
@@ -17,8 +17,10 @@
 #   Every real AGENTS/<rel>/AGENTS.md is the project's PRIVATE content, so
 #   it stays private: it is renamed in the sub-repo with `git mv` to
 #   AGENTS/<rel>/AGENTS.local.md, which keeps its history (git log --follow).
-#   If the file carries a SYSTEM DIRECTIVE blockquote naming its old path,
-#   the path is rewritten to the new one; otherwise a warning says so.
+#   If the file carries a note telling agents to edit its old path, the
+#   path is rewritten to the new one; a note naming another path gets a
+#   warning. An untouched private-mode stub, from any version of
+#   agents-init, is replaced by the public-mode one.
 #
 #   The project-level <rel>/AGENTS.md link is replaced by a public starter
 #   (_agents_init_stub --public <rel>). No private content is ever copied
@@ -112,23 +114,27 @@ function _agents_init_migrate_public --argument-names root agents_dir
         end
         echo "→ Renamed AGENTS/$git_rel → AGENTS/$disp""AGENTS.local.md (stays private)"
 
-        # Retarget the edit directive, if the file has one naming the old path.
+        # Retarget the edit note, if the file has one naming the old path.
         set -l local "$mdir/AGENTS.local.md"
         set -l old_tok "`AGENTS/$git_rel`"
         set -l new_tok "`AGENTS/$disp""AGENTS.local.md`"
-        if _agents_init_stub | cmp -s - "$local"
+        set -l bare (_agents_init_stub | _agents_init_strip_note)
+        set -l body (_agents_init_strip_note <"$local")
+        set -l note_rc $status
+        if test $note_rc -eq 0
+            and test "$(printf '%s\n' $body | string collect)" = "$(printf '%s\n' $bare | string collect)"
             _agents_init_stub --local $rel >"$local"
-            echo "→ Replaced the stub directive in AGENTS/$disp""AGENTS.local.md"
+            echo "→ Replaced the stub edit note in AGENTS/$disp""AGENTS.local.md"
         else if grep -qF -- "$old_tok" "$local"
-            set -l body (string replace -a -- "$old_tok" "$new_tok" <"$local")
+            set body (string replace -a -- "$old_tok" "$new_tok" <"$local")
             printf '%s\n' $body >"$local"
             or begin
                 echo "_agents_init_migrate_public: could not rewrite $local" >&2
                 return 1
             end
-            echo "→ Retargeted the edit directive in AGENTS/$disp""AGENTS.local.md"
-        else if grep -qF 'SYSTEM DIRECTIVE' "$local"
-            echo "_agents_init_migrate_public: AGENTS/$disp""AGENTS.local.md has an edit directive that does not name AGENTS/$git_rel; check it by hand" >&2
+            echo "→ Retargeted the edit note in AGENTS/$disp""AGENTS.local.md"
+        else if test $note_rc -eq 0
+            echo "_agents_init_migrate_public: AGENTS/$disp""AGENTS.local.md has an edit note that does not name AGENTS/$git_rel; check it by hand" >&2
         end
 
         # The project side: replace the private-mode link with a public starter.

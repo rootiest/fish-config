@@ -5,7 +5,7 @@
 #   12-ai-and-developer-tools
 #
 # DEPENDENCIES
-#   _agents_init_find, _agents_init_stub, _agents_repo_slug, _agents_repo_sync
+#   _agents_init_find, _agents_init_strip_note, _agents_init_stub, _agents_repo_slug, _agents_repo_sync
 #
 # CLASSIFICATION
 #   destructive, self-limiting(rm,mkdir,grep), bypasses-shadow(mv), manual-section(17-agent-tooling)
@@ -28,15 +28,16 @@
 #   in its place. Inside a git repository, dangling links are removed even
 #   when AGENTS/ is already gone; outside git with no AGENTS/ the links are
 #   not inventoried at all, because the current directory is only a guess
-#   at the project root. An AGENTS.md that is exactly
-#   the stub agents-init writes is deleted; any other AGENTS.md loses only
-#   the SYSTEM DIRECTIVE blockquote that pointed agents at AGENTS/AGENTS.md.
+#   at the project root. An AGENTS.md that is exactly the stub agents-init
+#   writes, or one an older version wrote, is deleted; any other AGENTS.md
+#   loses only the note that pointed agents at AGENTS/AGENTS.md (older
+#   versions wrote it as a SYSTEM DIRECTIVE blockquote).
 #   No CLAUDE.md is recreated.
 #
 #   In a public-mode project the public AGENTS.md files are the project's
 #   own and are never touched. Each AGENTS.local.md link is restored like
 #   any other (deleted instead when it is exactly agents-init's local stub,
-#   and stripped of its directive otherwise), and because the agents-init
+#   and stripped of its edit note otherwise), and because the agents-init
 #   .gitignore blocks are removed, a restored AGENTS.local.md is kept
 #   ignored by a standalone line: it holds private instructions. The
 #   AGENTS/<dir>/AGENTS.md links that point back out at the public files
@@ -458,7 +459,6 @@ function agents-cleanup --description 'undo agents-init: restore real files, arc
     end
 
     #   ──────────────────────── Phase 4: materialize ───────────────────────
-    set -l directive 'SYSTEM DIRECTIVE FOR AI AGENTS: FILE EDITING'
     set -l restored_local
     for i in (seq (count $keep))
         set -l link $keep[$i]
@@ -496,44 +496,28 @@ function agents-cleanup --description 'undo agents-init: restore real files, arc
                 set stub_args --local $dir_rel
                 set -a restored_local "$link"
             end
-            if _agents_init_stub $stub_args | cmp -s - "$link"
-                rm -f "$link"
-                test $verbose -eq 1; and echo "$c_ok→ Removed $rel (agents-init stub, no user content)$c_reset"
-            else if grep -qF -- "$directive" "$link"
-                # Drop the first run of '>' lines carrying the directive, and
-                # the blank lines after it. Not "the first lines": real files
-                # put a heading above it.
-                set -l body (awk -v d="$directive" '
-                    { line[NR] = $0 }
-                    END {
-                        s = 0
-                        for (i = 1; i <= NR; i++) {
-                            if (line[i] !~ /^>/) continue
-                            j = i; hit = 0
-                            while (j <= NR && line[j] ~ /^>/) { if (index(line[j], d)) hit = 1; j++ }
-                            if (hit) { s = i; e = j; break }
-                            i = j
-                        }
-                        if (!s) { for (i = 1; i <= NR; i++) print line[i]; exit }
-                        while (e <= NR && line[e] ~ /^[ \t]*$/) e++
-                        for (i = 1; i < s; i++) print line[i]
-                        for (i = e; i <= NR; i++) print line[i]
-                    }' "$link")
-                if test $status -ne 0
-                    echo "$c_err""Error: could not rewrite $rel$c_reset" >&2
-                    return 1
-                end
-                if set -q body[1]; and string match -qr -- '\S' $body
-                    if test "$(printf '%s\n' $body | string collect)" != "$(string collect <"$link")"
-                        if not printf '%s\n' $body >"$link"
-                            echo "$c_err""Error: could not rewrite $rel$c_reset" >&2
-                            return 1
-                        end
-                        test $verbose -eq 1; and echo "$c_ok→ Removed the AGENTS/ directive from $rel$c_reset"
+            # The note says to edit a file in AGENTS/, which is going away.
+            set -l body (_agents_init_strip_note <"$link")
+            set -l note_rc $status
+            if test $note_rc -gt 1
+                echo "$c_err""Error: could not rewrite $rel$c_reset" >&2
+                return 1
+            else if test $note_rc -eq 0
+                # Compared without their notes, so a stub written by an older
+                # agents-init, with an older note, still counts as untouched.
+                set -l bare (_agents_init_stub $stub_args | _agents_init_strip_note)
+                if test "$(printf '%s\n' $body | string collect)" = "$(printf '%s\n' $bare | string collect)"
+                    rm -f "$link"
+                    test $verbose -eq 1; and echo "$c_ok→ Removed $rel (agents-init stub, no user content)$c_reset"
+                else if string match -qr -- '\S' $body
+                    if not printf '%s\n' $body >"$link"
+                        echo "$c_err""Error: could not rewrite $rel$c_reset" >&2
+                        return 1
                     end
+                    test $verbose -eq 1; and echo "$c_ok→ Removed the AGENTS/ edit note from $rel$c_reset"
                 else
                     rm -f "$link"
-                    test $verbose -eq 1; and echo "$c_ok→ Removed $rel (only the directive, no user content)$c_reset"
+                    test $verbose -eq 1; and echo "$c_ok→ Removed $rel (only the edit note, no user content)$c_reset"
                 end
             end
         end
