@@ -8,8 +8,8 @@
 #   logging/terminal-capture
 #
 # DEPENDENCIES
-#   kitty, __kitty_logging_conflicts, __kitty_logging_dir,
-#   __kitty_logging_has_watcher, __kitty_logging_version
+#   kitty, __kitty_logging_dir, __kitty_logging_version,
+#   __kitty_logging_watchers
 #
 # CLASSIFICATION
 #   bypasses-shadow(grep,mkdir,rm)
@@ -94,8 +94,8 @@ function kitty-logging --description 'Install/manage the fish-config Kitty scrol
             echo "  Config dir:    $kitty_dir"
             if test -f $conf; and command grep -qF -- "$blk_begin" $conf
                 echo "  Managed block: $c_ok""present$c_reset"
-            else if __kitty_logging_has_watcher
-                echo "  Managed block: $c_warn""absent$c_reset (a non-managed watcher line is present)"
+            else if __kitty_logging_watchers >/dev/null
+                echo "  Managed block: $c_warn""absent$c_reset (another scrollback watcher is active)"
             else
                 echo "  Managed block: $c_warn""absent$c_reset"
             end
@@ -139,7 +139,7 @@ function kitty-logging --description 'Install/manage the fish-config Kitty scrol
 
             # Comment other scrollback watchers to avoid double-capture. Kitty
             # runs any number of watchers, so unrelated ones stay active.
-            set -l conflicts (__kitty_logging_conflicts)
+            set -l conflicts (__kitty_logging_watchers)
             if set -q conflicts[1]
                 command sed -i -e$conflicts's/^\([[:space:]]*\)/\1# disabled by fish-config: /' $conf
                 echo "$c_warn""→ Commented out another scrollback watcher in kitty.conf to avoid double-capture.$c_reset"
