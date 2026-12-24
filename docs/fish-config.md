@@ -4458,7 +4458,7 @@ functions). They are active in all interactive sessions.
     kitty-logging install
     kitty-logging status
 
-**Dependencies:** `kitty`, `__kitty_logging_conflicts`, `__kitty_logging_dir`, `__kitty_logging_has_watcher`, `__kitty_logging_version`
+**Dependencies:** `kitty`, `__kitty_logging_dir`, `__kitty_logging_version`, `__kitty_logging_watchers`
 
 **Classification:** `bypasses-shadow(grep,mkdir,rm)`
 
@@ -5623,7 +5623,8 @@ into `kitty.conf` via a managed block. Other scrollback-logging watchers in
 `kitty.conf` are commented out; unrelated watchers keep running. Inside Kitty, a
 non-blocking per-session reminder points first-time users at
 `kitty-logging install` until they install or run `kitty-logging dismiss`; the
-reminder is itself gated on C5, so it stays silent until you enable logging. Install affects new Kitty
+reminder is itself gated on C5, so it stays silent until you enable logging.
+Unrelated watchers in `kitty.conf` don't hide it. Install affects new Kitty
 windows only; runtime disable is still handled by the `.logging_disabled`
 sentinel.
 
