@@ -8,8 +8,8 @@
 #   logging/terminal-capture
 #
 # DEPENDENCIES
-#   kitty, __kitty_logging_dir, __kitty_logging_has_watcher,
-#   __kitty_logging_version
+#   kitty, __kitty_logging_conflicts, __kitty_logging_dir,
+#   __kitty_logging_has_watcher, __kitty_logging_version
 #
 # CLASSIFICATION
 #   bypasses-shadow(grep,mkdir,rm)
@@ -21,10 +21,11 @@
 #   Manages the fish-config Kitty scrollback watcher that powers C5 logging.
 #   install symlinks the canonical watcher into the Kitty config dir (so it
 #   always tracks the source) and wires it into kitty.conf via a
-#   sentinel-marked managed block, commenting out any conflicting active
-#   watcher line to avoid double-capture. uninstall reverses it. status
-#   reports wiring, installed watcher version, and C5 logging state. dismiss
-#   silences the per-session setup reminder.
+#   sentinel-marked managed block. Other scrollback-logging watchers in
+#   kitty.conf are commented out to avoid double-capture; unrelated watchers
+#   keep running. uninstall removes the block and the symlink. status reports
+#   wiring, installed watcher version, and C5 logging state. dismiss silences
+#   the per-session setup reminder.
 #
 #   Runtime capture stays governed by the C5 .logging_disabled sentinel, so
 #   disabling __fish_config_op_logging makes the watcher inert without
@@ -136,10 +137,12 @@ function kitty-logging --description 'Install/manage the fish-config Kitty scrol
                 return 0
             end
 
-            # Comment any active (non-managed) watcher line to avoid double-capture.
-            if __kitty_logging_has_watcher
-                command sed -i 's/^\([[:space:]]*\)\(watcher[[:space:]].*\)$/\1# disabled by fish-config: \2/' $conf
-                echo "$c_warn""→ Commented an existing watcher line in kitty.conf to avoid double-capture.$c_reset"
+            # Comment other scrollback watchers to avoid double-capture. Kitty
+            # runs any number of watchers, so unrelated ones stay active.
+            set -l conflicts (__kitty_logging_conflicts)
+            if set -q conflicts[1]
+                command sed -i -e$conflicts's/^\([[:space:]]*\)/\1# disabled by fish-config: /' $conf
+                echo "$c_warn""→ Commented out another scrollback watcher in kitty.conf to avoid double-capture.$c_reset"
             end
 
             # Append the managed block.
