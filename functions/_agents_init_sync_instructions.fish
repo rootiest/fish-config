@@ -170,7 +170,7 @@ function _agents_init_sync_instructions --argument-names root agents_dir rel
             echo "→ Moved $disp_claude → $mirror_rel/AGENTS.md"
         else if test "$rel" = "."
             _agents_init_stub >"$mirror_agents"
-            echo "→ Created AGENTS/AGENTS.md with agent directive"
+            echo "→ Created AGENTS/AGENTS.md with an edit note"
         end
     end
 

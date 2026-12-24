@@ -402,15 +402,17 @@ link to `AGENTS/` itself are simply removed; dangling links go even if you
 already deleted `AGENTS/` by hand. No `CLAUDE.md` is recreated.
 
 A root `AGENTS.md` that is exactly the seed file `agents-init` writes for
-a fresh project is deleted, since it never held anything of yours. Any
-other `AGENTS.md` keeps its content and loses only the "SYSTEM DIRECTIVE"
-blockquote telling agents to edit `AGENTS/AGENTS.md` — a directory that no
-longer exists. If the directive was all it held, the file is deleted.
+a fresh project, now or in an older version, is deleted, since it never
+held anything of yours. Any other `AGENTS.md` keeps its content and loses
+only the note telling agents to edit `AGENTS/AGENTS.md` — a directory that
+no longer exists. Older versions wrote that note as a "SYSTEM DIRECTIVE"
+blockquote; both forms are removed. A note you reworded is left as it is.
+If the note was all the file held, the file is deleted.
 
 In a public-mode project, the public `AGENTS.md` files are the project's
 own and are left exactly as they are. Each `AGENTS.local.md` link is
 restored like any other: deleted when it is exactly the stub
-`agents-init` wrote, otherwise kept with its directive removed. Because
+`agents-init` wrote, otherwise kept with its edit note removed. Because
 the agents-init `.gitignore` blocks go away, a restored `AGENTS.local.md`
 is kept ignored by a separate, commented line, so your private
 instructions never show up as a file ready to commit.
@@ -484,7 +486,7 @@ The steps work the same inside and outside a git repository:
 - The files the cleanup put back in place of links are now real files,
   and `agents-init` will not replace a real file that differs from its
   `AGENTS/` copy: it leaves both and warns. A restored `AGENTS.md` always
-  differs, since the cleanup stripped its SYSTEM DIRECTIVE blockquote.
+  differs, since the cleanup removed its edit note.
   The bundle holds the content as it was at cleanup time, so delete the
   restored copies. Move over any edits you made to them since the cleanup
   first.
