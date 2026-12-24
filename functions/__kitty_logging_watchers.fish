@@ -5,26 +5,27 @@
 #   bypasses-shadow(grep)
 #
 # SYNOPSIS
-#   __kitty_logging_conflicts
+#   __kitty_logging_watchers
 #
 # DESCRIPTION
 #   Prints the line number of each active watcher directive in the top-level
-#   kitty.conf that would log scrollback a second time next to the managed
-#   watcher. A watcher counts when it is the fish-config watcher under either of
-#   its names, or when its file reads SCROLLBACK_HISTORY_DIR, as the watcher.py
-#   that older kitty configs shipped does. Kitty runs any number of watchers, so
-#   every other one is left out.
+#   kitty.conf that logs scrollback. A watcher counts when it is the fish-config
+#   watcher under either of its names, or when its file reads
+#   SCROLLBACK_HISTORY_DIR, as the watcher.py that older kitty configs shipped
+#   does. Kitty runs any number of watchers, so every other one is left out.
+#   Used to avoid double-capture on install, to suppress the setup reminder and
+#   to inform status.
 #
 # RETURNS
 #   Matching line numbers, one per line
 #
 # EXIT STATUS
-#   0  At least one conflicting watcher was found
+#   0  At least one scrollback watcher is active
 #   1  None found, or kitty.conf does not exist
 #
 # EXAMPLE
-#   set -l lines (__kitty_logging_conflicts)
-function __kitty_logging_conflicts --description 'Line numbers of kitty.conf watchers that duplicate scrollback logging'
+#   set -l lines (__kitty_logging_watchers)
+function __kitty_logging_watchers --description 'Line numbers of active kitty.conf watchers that log scrollback'
     set -l dir (__kitty_logging_dir)
     set -l conf $dir/kitty.conf
     test -f $conf; or return 1

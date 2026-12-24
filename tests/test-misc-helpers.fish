@@ -5,9 +5,8 @@
 # MODE: isolated
 #
 # Small helpers with no suite of their own (#238): the kitty-logging probes
-# (__kitty_logging_dir, __kitty_logging_has_watcher, __kitty_logging_version,
-# __kitty_logging_conflicts) and what `kitty-logging install` does to kitty.conf,
-# the jobrunner session parser (__jobrunner_sessions) and the .venv
+# (__kitty_logging_dir, __kitty_logging_version, __kitty_logging_watchers), what
+# `kitty-logging install` does to kitty.conf, when the setup reminder shows, the jobrunner session parser (__jobrunner_sessions) and the .venv
 # auto-activation handler (__auto_source_fallback_venv).
 #
 # Nothing here needs kitty, tmux or screen installed: kitty.conf and watcher
@@ -47,49 +46,7 @@ check "no XDG_CONFIG_HOME falls back to ~/.config/kitty" $HOME/.config/kitty (__
 check "always returns 0" 0 (__kitty_logging_dir >/dev/null; echo $status)
 
 # =============================================================================
-# 2. __kitty_logging_has_watcher
-# =============================================================================
-section __kitty_logging_has_watcher
-
-set -gx KITTY_CONFIG_DIRECTORY $work/kitty
-set -l conf $work/kitty/kitty.conf
-
-__kitty_logging_has_watcher
-check "no config directory returns 1" 1 $status
-mkdir -p $work/kitty
-__kitty_logging_has_watcher
-check "no kitty.conf returns 1" 1 $status
-
-printf 'font_size 12\n' >$conf
-__kitty_logging_has_watcher
-check "a conf without a watcher returns 1" 1 $status
-
-printf 'font_size 12\n# watcher fish-config-watcher.py\n' >$conf
-__kitty_logging_has_watcher
-check "a commented-out watcher does not count" 1 $status
-
-printf 'font_size 12\nwatcher_extra foo\n' >$conf
-__kitty_logging_has_watcher
-check "a longer directive that starts with 'watcher' does not count" 1 $status
-
-printf 'font_size 12\nwatcher fish-config-watcher.py\n' >$conf
-__kitty_logging_has_watcher
-check "an active watcher returns 0" 0 $status
-
-printf '  \twatcher /path/to/my_own.py\n' >$conf
-__kitty_logging_has_watcher
-check "an indented user watcher counts too" 0 $status
-
-# Only the top-level kitty.conf is read: a watcher in an included file does
-# not count (documented as "the top-level kitty.conf").
-printf 'include extra.conf\n' >$conf
-printf 'watcher x.py\n' >$work/kitty/extra.conf
-__kitty_logging_has_watcher
-check "a watcher only in an include is not seen" 1 $status
-set -e KITTY_CONFIG_DIRECTORY
-
-# =============================================================================
-# 3. __kitty_logging_version
+# 2. __kitty_logging_version
 # =============================================================================
 section __kitty_logging_version
 
@@ -109,13 +66,13 @@ check "always returns 0" 0 (__kitty_logging_version $work/nope.py >/dev/null; ec
 set -gx XDG_CONFIG_HOME $saved_xdg
 
 # =============================================================================
-# 4. __kitty_logging_conflicts
+# 3. __kitty_logging_watchers
 # =============================================================================
-section __kitty_logging_conflicts
+section __kitty_logging_watchers
 
 set -gx KITTY_CONFIG_DIRECTORY $work/kconf
-set conf $work/kconf/kitty.conf
-__kitty_logging_conflicts
+set -l conf $work/kconf/kitty.conf
+__kitty_logging_watchers
 check "no kitty.conf returns 1" 1 $status
 
 mkdir -p $work/kconf $HOME/w
@@ -124,23 +81,28 @@ printf 'os.environ.get("SCROLLBACK_HISTORY_DIR")\n' >$work/kconf/watcher.py
 cp $work/kconf/watcher.py $HOME/w/logger.py
 
 printf 'font_size 12\nwatcher session-autosave.py\n' >$conf
-set -l out (__kitty_logging_conflicts)
+set -l out (__kitty_logging_watchers)
 check "an unrelated watcher returns 1" 1 $status
 check "an unrelated watcher prints nothing" 0 (count $out)
 
 printf 'watcher missing.py\n# watcher watcher.py\nwatcher_extra watcher.py\n' >$conf
-check "missing, commented and longer directives do not count" "" "$(__kitty_logging_conflicts)"
+check "missing, commented and longer directives do not count" "" "$(__kitty_logging_watchers)"
 
 printf 'watcher session-autosave.py\nwatcher watcher.py\n  watcher   ~/w/logger.py  \nwatcher %s\n' $work/kconf/watcher.py >$conf
-set out (__kitty_logging_conflicts)
+set out (__kitty_logging_watchers)
 check "a scrollback watcher returns 0" 0 $status
 check "relative, ~ and absolute scrollback watchers are found" "2 3 4" "$out"
 
+# Only the top-level kitty.conf is read, as documented.
+printf 'include extra.conf\n' >$conf
+printf 'watcher watcher.py\n' >$work/kconf/extra.conf
+check "a watcher only in an include is not seen" "" "$(__kitty_logging_watchers)"
+
 printf 'watcher fish-config-watcher.py\nwatcher /opt/kitty-fish-config-watcher.py\n' >$conf
-check "the fish-config watcher counts by name" "1 2" "$(__kitty_logging_conflicts | string join ' ')"
+check "the fish-config watcher counts by name" "1 2" "$(__kitty_logging_watchers | string join ' ')"
 
 # =============================================================================
-# 5. kitty-logging install
+# 4. kitty-logging install
 # =============================================================================
 section "kitty-logging install"
 
@@ -176,8 +138,41 @@ check "with a conflict, the unrelated watcher still stays active" "watcher sessi
 check "a scrollback watcher is commented out" "# disabled by fish-config: watcher watcher.py" "$lines[2]"
 check "every scrollback watcher is, keeping its indent" "  # disabled by fish-config: watcher ~/w/logger.py" "$lines[3]"
 
-set -gx PATH $_real_path
+printf 'watcher session-autosave.py\n' >$conf
+check "status ignores an unrelated watcher" 0 (_kitty_logging status | string match '*another scrollback watcher*' | count)
+printf 'watcher watcher.py\n' >$conf
+check "status reports another scrollback watcher" 1 (_kitty_logging status | string match '*another scrollback watcher*' | count)
 functions -e _kitty_logging
+
+# =============================================================================
+# 5. conf.d/kitty-watcher-reminder.fish
+# =============================================================================
+section kitty-watcher-reminder
+
+# Prints how many times the reminder shows in a new interactive shell inside
+# Kitty. Extra arguments are VAR=value settings for that shell.
+function _reminder
+    env XDG_CONFIG_HOME=$work/kxdg KITTY_WINDOW_ID=1 __fish_config_op_logging=on $argv \
+        fish --no-config -i -c '
+            set -p fish_function_path $argv[1]/functions
+            source $argv[1]/conf.d/__fish_config_op_registry.fish
+            source $argv[1]/conf.d/kitty-watcher-reminder.fish' $repo_root 2>&1 \
+        | string match '*Kitty session logging is available*' | count
+end
+
+printf 'font_size 12\n' >$conf
+check "no watcher: the reminder shows" 1 (_reminder)
+printf 'watcher session-autosave.py\n' >$conf
+check "an unrelated watcher does not hide it" 1 (_reminder)
+check "logging off: no reminder" 0 (_reminder __fish_config_op_logging=off)
+check "dismissed: no reminder" 0 (_reminder __fish_config_kitty_watcher_dismissed=1)
+printf 'watcher session-autosave.py\nwatcher watcher.py\n' >$conf
+check "another scrollback watcher hides it" 0 (_reminder)
+printf 'watcher session-autosave.py\nwatcher fish-config-watcher.py\n' >$conf
+check "the installed watcher hides it" 0 (_reminder)
+
+functions -e _reminder
+set -gx PATH $_real_path
 set -e KITTY_CONFIG_DIRECTORY
 
 # =============================================================================
