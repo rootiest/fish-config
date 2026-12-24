@@ -3607,15 +3607,16 @@ dangling link, or a link to AGENTS/ itself is removed with nothing put
 in its place. Inside a git repository, dangling links are removed even
 when AGENTS/ is already gone; outside git with no AGENTS/ the links are
 not inventoried at all, because the current directory is only a guess
-at the project root. An AGENTS.md that is exactly
-the stub agents-init writes is deleted; any other AGENTS.md loses only
-the SYSTEM DIRECTIVE blockquote that pointed agents at AGENTS/AGENTS.md.
+at the project root. An AGENTS.md that is exactly the stub agents-init
+writes, or one an older version wrote, is deleted; any other AGENTS.md
+loses only the note that pointed agents at AGENTS/AGENTS.md (older
+versions wrote it as a SYSTEM DIRECTIVE blockquote).
 No CLAUDE.md is recreated.
 
 In a public-mode project the public AGENTS.md files are the project\[aq]s
 own and are never touched. Each AGENTS.local.md link is restored like
 any other (deleted instead when it is exactly agents-init\[aq]s local stub,
-and stripped of its directive otherwise), and because the agents-init
+and stripped of its edit note otherwise), and because the agents-init
 \&.gitignore blocks are removed, a restored AGENTS.local.md is kept
 ignored by a standalone line: it holds private instructions. The
 AGENTS/<dir>/AGENTS.md links that point back out at the public files
@@ -3699,8 +3700,8 @@ agents-cleanup --marker-file
 .fi
 .PP
 \f[B]Dependencies:\f[R] \f[V]_agents_init_find\f[R],
-\f[V]_agents_init_stub\f[R], \f[V]_agents_repo_slug\f[R],
-\f[V]_agents_repo_sync\f[R]
+\f[V]_agents_init_strip_note\f[R], \f[V]_agents_init_stub\f[R],
+\f[V]_agents_repo_slug\f[R], \f[V]_agents_repo_sync\f[R]
 .PP
 \f[B]Classification:\f[R] \f[V]destructive\f[R],
 \f[V]self-limiting(rm,mkdir,grep)\f[R], \f[V]bypasses-shadow(mv)\f[R],
@@ -9396,18 +9397,21 @@ dangling links go even if you already deleted \f[V]AGENTS/\f[R] by hand.
 No \f[V]CLAUDE.md\f[R] is recreated.
 .PP
 A root \f[V]AGENTS.md\f[R] that is exactly the seed file
-\f[V]agents-init\f[R] writes for a fresh project is deleted, since it
-never held anything of yours.
-Any other \f[V]AGENTS.md\f[R] keeps its content and loses only the
-\[lq]SYSTEM DIRECTIVE\[rq] blockquote telling agents to edit
-\f[V]AGENTS/AGENTS.md\f[R] \[em] a directory that no longer exists.
-If the directive was all it held, the file is deleted.
+\f[V]agents-init\f[R] writes for a fresh project, now or in an older
+version, is deleted, since it never held anything of yours.
+Any other \f[V]AGENTS.md\f[R] keeps its content and loses only the note
+telling agents to edit \f[V]AGENTS/AGENTS.md\f[R] \[em] a directory that
+no longer exists.
+Older versions wrote that note as a \[lq]SYSTEM DIRECTIVE\[rq]
+blockquote; both forms are removed.
+A note you reworded is left as it is.
+If the note was all the file held, the file is deleted.
 .PP
 In a public-mode project, the public \f[V]AGENTS.md\f[R] files are the
 project\[cq]s own and are left exactly as they are.
 Each \f[V]AGENTS.local.md\f[R] link is restored like any other: deleted
 when it is exactly the stub \f[V]agents-init\f[R] wrote, otherwise kept
-with its directive removed.
+with its edit note removed.
 Because the \f[V]agents-init\f[R] \f[V].gitignore\f[R] blocks go away, a
 restored \f[V]AGENTS.local.md\f[R] is kept ignored by a separate,
 commented line, so your private instructions never show up as a file
@@ -9500,8 +9504,8 @@ The archived repository had no such remote, and nothing pushes or pulls
 The files the cleanup put back in place of links are now real files, and
 \f[V]agents-init\f[R] will not replace a real file that differs from its
 \f[V]AGENTS/\f[R] copy: it leaves both and warns.
-A restored \f[V]AGENTS.md\f[R] always differs, since the cleanup
-stripped its SYSTEM DIRECTIVE blockquote.
+A restored \f[V]AGENTS.md\f[R] always differs, since the cleanup removed
+its edit note.
 The bundle holds the content as it was at cleanup time, so delete the
 restored copies.
 Move over any edits you made to them since the cleanup first.
