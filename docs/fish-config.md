@@ -4432,10 +4432,11 @@ functions). They are active in all interactive sessions.
     Manages the fish-config Kitty scrollback watcher that powers C5 logging.
     install symlinks the canonical watcher into the Kitty config dir (so it
     always tracks the source) and wires it into kitty.conf via a
-    sentinel-marked managed block, commenting out any conflicting active
-    watcher line to avoid double-capture. uninstall reverses it. status
-    reports wiring, installed watcher version, and C5 logging state. dismiss
-    silences the per-session setup reminder.
+    sentinel-marked managed block. Other scrollback-logging watchers in
+    kitty.conf are commented out to avoid double-capture; unrelated watchers
+    keep running. uninstall removes the block and the symlink. status reports
+    wiring, installed watcher version, and C5 logging state. dismiss silences
+    the per-session setup reminder.
 
     Runtime capture stays governed by the C5 .logging_disabled sentinel, so
     disabling __fish_config_op_logging makes the watcher inert without
@@ -4457,7 +4458,7 @@ functions). They are active in all interactive sessions.
     kitty-logging install
     kitty-logging status
 
-**Dependencies:** `kitty`, `__kitty_logging_dir`, `__kitty_logging_has_watcher`, `__kitty_logging_version`
+**Dependencies:** `kitty`, `__kitty_logging_conflicts`, `__kitty_logging_dir`, `__kitty_logging_has_watcher`, `__kitty_logging_version`
 
 **Classification:** `bypasses-shadow(grep,mkdir,rm)`
 
@@ -5618,10 +5619,11 @@ or quit actions.
 
 The Kitty watcher is managed by the `kitty-logging` command: it symlinks the
 watcher (`fish-config-watcher.py`) into the Kitty config directory and wires it
-into `kitty.conf` via a managed block. Inside Kitty, a non-blocking
-per-session reminder points first-time users at `kitty-logging install` until
-they install or run `kitty-logging dismiss`; the reminder is itself gated on
-C5, so it stays silent until you enable logging. Install affects new Kitty
+into `kitty.conf` via a managed block. Other scrollback-logging watchers in
+`kitty.conf` are commented out; unrelated watchers keep running. Inside Kitty, a
+non-blocking per-session reminder points first-time users at
+`kitty-logging install` until they install or run `kitty-logging dismiss`; the
+reminder is itself gated on C5, so it stays silent until you enable logging. Install affects new Kitty
 windows only; runtime disable is still handled by the `.logging_disabled`
 sentinel.
 

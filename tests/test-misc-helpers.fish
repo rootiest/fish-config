@@ -5,13 +5,14 @@
 # MODE: isolated
 #
 # Small helpers with no suite of their own (#238): the kitty-logging probes
-# (__kitty_logging_dir, __kitty_logging_has_watcher, __kitty_logging_version),
+# (__kitty_logging_dir, __kitty_logging_has_watcher, __kitty_logging_version,
+# __kitty_logging_conflicts) and what `kitty-logging install` does to kitty.conf,
 # the jobrunner session parser (__jobrunner_sessions) and the .venv
 # auto-activation handler (__auto_source_fallback_venv).
 #
 # Nothing here needs kitty, tmux or screen installed: kitty.conf and watcher
-# files are fixtures in a mktemp sandbox, and tmux/screen are stub scripts on
-# a PATH that holds nothing else, so the host's real sessions are never
+# files are fixtures in a mktemp sandbox, kitty is an empty stub, and
+# tmux/screen are stub scripts on a PATH that holds nothing else, so the host's real sessions are never
 # listed. The venv cases cd between sandbox directories and always return to
 # the starting directory.
 
@@ -108,7 +109,79 @@ check "always returns 0" 0 (__kitty_logging_version $work/nope.py >/dev/null; ec
 set -gx XDG_CONFIG_HOME $saved_xdg
 
 # =============================================================================
-# 4. __jobrunner_sessions
+# 4. __kitty_logging_conflicts
+# =============================================================================
+section __kitty_logging_conflicts
+
+set -gx KITTY_CONFIG_DIRECTORY $work/kconf
+set conf $work/kconf/kitty.conf
+__kitty_logging_conflicts
+check "no kitty.conf returns 1" 1 $status
+
+mkdir -p $work/kconf $HOME/w
+printf 'import os\n' >$work/kconf/session-autosave.py
+printf 'os.environ.get("SCROLLBACK_HISTORY_DIR")\n' >$work/kconf/watcher.py
+cp $work/kconf/watcher.py $HOME/w/logger.py
+
+printf 'font_size 12\nwatcher session-autosave.py\n' >$conf
+set -l out (__kitty_logging_conflicts)
+check "an unrelated watcher returns 1" 1 $status
+check "an unrelated watcher prints nothing" 0 (count $out)
+
+printf 'watcher missing.py\n# watcher watcher.py\nwatcher_extra watcher.py\n' >$conf
+check "missing, commented and longer directives do not count" "" "$(__kitty_logging_conflicts)"
+
+printf 'watcher session-autosave.py\nwatcher watcher.py\n  watcher   ~/w/logger.py  \nwatcher %s\n' $work/kconf/watcher.py >$conf
+set out (__kitty_logging_conflicts)
+check "a scrollback watcher returns 0" 0 $status
+check "relative, ~ and absolute scrollback watchers are found" "2 3 4" "$out"
+
+printf 'watcher fish-config-watcher.py\nwatcher /opt/kitty-fish-config-watcher.py\n' >$conf
+check "the fish-config watcher counts by name" "1 2" "$(__kitty_logging_conflicts | string join ' ')"
+
+# =============================================================================
+# 5. kitty-logging install
+# =============================================================================
+section "kitty-logging install"
+
+# The installer links the watcher from $__fish_config_dir, which is read-only,
+# so it runs in a child fish whose config directory holds this repo's scripts.
+mkdir -p $work/kbin $work/kxdg/fish
+ln -s $repo_root/scripts $work/kxdg/fish/scripts
+printf '#!/bin/sh\n' >$work/kbin/kitty
+chmod +x $work/kbin/kitty
+set -gx PATH $work/kbin $_real_path
+function _kitty_logging
+    XDG_CONFIG_HOME=$work/kxdg fish --no-config -c '
+        set -p fish_function_path $argv[1]
+        kitty-logging $argv[2]' $repo_root/functions $argv
+end
+
+printf 'watcher session-autosave.py\n' >$conf
+_kitty_logging install >/dev/null
+check "install returns 0" 0 $status
+check "an unrelated watcher stays active" "watcher session-autosave.py" (head -n 1 $conf)
+check "the managed watcher is added" 1 (count (string match 'watcher fish-config-watcher.py' <$conf))
+check "the watcher file is linked" $repo_root/scripts/kitty-fish-config-watcher.py (builtin realpath $work/kconf/fish-config-watcher.py)
+
+set -l before (cat $conf | string collect)
+_kitty_logging install >/dev/null
+check "a second install changes nothing" "$before" "$(cat $conf | string collect)"
+
+_kitty_logging uninstall >/dev/null
+printf 'watcher session-autosave.py\nwatcher watcher.py\n  watcher ~/w/logger.py\n' >$conf
+_kitty_logging install >/dev/null
+set -l lines (cat $conf)
+check "with a conflict, the unrelated watcher still stays active" "watcher session-autosave.py" "$lines[1]"
+check "a scrollback watcher is commented out" "# disabled by fish-config: watcher watcher.py" "$lines[2]"
+check "every scrollback watcher is, keeping its indent" "  # disabled by fish-config: watcher ~/w/logger.py" "$lines[3]"
+
+set -gx PATH $_real_path
+functions -e _kitty_logging
+set -e KITTY_CONFIG_DIRECTORY
+
+# =============================================================================
+# 6. __jobrunner_sessions
 # =============================================================================
 section __jobrunner_sessions
 
@@ -177,7 +250,7 @@ check "screen: no sessions prints nothing" 0 (count $rows)
 set -gx PATH $_real_path
 
 # =============================================================================
-# 5. __auto_source_fallback_venv
+# 7. __auto_source_fallback_venv
 # =============================================================================
 section __auto_source_fallback_venv
 

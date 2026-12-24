@@ -84,10 +84,11 @@ or quit actions.
 
 The Kitty watcher is managed by the kitty-logging command: it symlinks the
 watcher (`fish-config-watcher.py`) into the Kitty config directory and wires it
-into `kitty.conf` via a managed block. Inside Kitty, a non-blocking
-per-session reminder points first-time users at `kitty-logging install` until
-they install or run `kitty-logging dismiss`; the reminder is itself gated on
-C5, so it stays silent until you enable logging. Install affects new Kitty
+into `kitty.conf` via a managed block. Other scrollback-logging watchers in
+`kitty.conf` are commented out; unrelated watchers keep running. Inside Kitty, a
+non-blocking per-session reminder points first-time users at
+`kitty-logging install` until they install or run `kitty-logging dismiss`; the
+reminder is itself gated on C5, so it stays silent until you enable logging. Install affects new Kitty
 windows only; runtime disable is still handled by the `.logging_disabled`
 sentinel.
 
