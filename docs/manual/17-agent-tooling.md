@@ -164,9 +164,35 @@ Choosing a mode:
 A project with no `AGENTS/.mode` is private. The `claude` and `agy`
 wrappers pass no mode flag, so a launch never changes a project's mode.
 Outside a git repository a new project is private, since there is nothing
-to publish. `--private` on a public project is refused: whatever was
+to publish. So is a clone of a private project: its `.gitignore` block from
+`agents-init` lists `AGENTS.md`, but `AGENTS/` itself is not in the clone. A
+warning says so; copy `AGENTS/` over from the checkout that has it. `--private` on a public project is refused: whatever was
 published is already in the project's history, so going back is a manual
 decision.
+
+### Linked worktrees
+
+`AGENTS/` is ignored by git, so a worktree made with `git worktree add` has
+none. When the main worktree is scaffolded, `agents-init` links the new one to
+it instead of starting a second `AGENTS/`:
+
+    $WORKTREE/AGENTS           -> $PROJECT/AGENTS
+    $WORKTREE/AGENTS.md        -> AGENTS/AGENTS.md (private mode)
+    $WORKTREE/AGENTS.local.md  -> AGENTS/AGENTS.local.md (public mode)
+
+Subdirectories that have such a file and exist in the worktree are linked the
+same way. That is all that happens there: no tracked file changes, `.gitignore`
+included, and nothing is committed. A link that `.gitignore` does not cover is
+listed in the repository's `.git/info/exclude`, so it never shows up as a file
+to commit, and `git worktree remove` works as usual.
+
+Both worktrees then edit the same files. What an agent writes through the links
+is committed to `AGENTS/`, and its devlogs are copied to the vault, by the next
+run in the main worktree. `--pull` and a change of mode are refused in the
+linked one for the same reason. An `AGENTS/` directory a worktree already has
+is kept and used as before; to switch it over, move what you need out of it,
+delete it together with the `AGENTS.md` or `AGENTS.local.md` link, and run
+`agents-init`.
 
 ### Migrating a private project
 
