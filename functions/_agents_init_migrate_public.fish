@@ -27,8 +27,8 @@
 #   (_agents_init_stub --public <rel>). No private content is ever copied
 #   into a public file: promoting it is the user's deliberate choice. A
 #   real <rel>/AGENTS.md already in the project (a tracked file agents-init
-#   left alone) is kept as it is, and so is a tracked symlink of its own. _agents_init_sync_public then creates the
-#   links both ways.
+#   left alone) is kept as it is, and so is a tracked symlink of its own.
+#   _agents_init_sync_public then creates the links both ways.
 #
 #   The "AGENTS.md" line in every "Added by agents-init" block of .gitignore
 #   becomes "AGENTS.local.md"; lines outside those blocks are the user's and

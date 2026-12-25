@@ -92,7 +92,13 @@ function _agents_init_link_worktree --argument-names root main_agents
         if test -L "$link"
             rm -f "$link"; or return 1
         end
-        ln -s "$targets[$i]" "$link"; or return 1
+        # -T: when another launch made the link meanwhile, fail instead of
+        # adding a link inside the directory it points at.
+        if not ln -sT "$targets[$i]" "$link" 2>/dev/null
+            test "$(readlink "$link" 2>/dev/null)" = "$targets[$i]"; and continue
+            echo "_agents_init_link_worktree: could not create $link" >&2
+            return 1
+        end
         echo "→ Linked $links[$i] → $targets[$i]"
     end
     return 0

@@ -419,6 +419,23 @@ agents-init --silent
 check "moved main worktree: link follows" (path resolve $base/moved/AGENTS) (path resolve AGENTS)
 popd >/dev/null
 
+# Another launch makes the link first: no second one inside AGENTS/.
+command rm -f $base/wt/AGENTS $base/wt/AGENTS.md
+set -l shim (mktemp -d)
+set -ga TMPDIRS $shim
+set -l real_ln (command -s ln)
+printf '%s\n' '#!/bin/sh' "$real_ln \"\$@\"" "exec $real_ln \"\$@\"" >$shim/ln
+chmod +x $shim/ln
+set -l old_path $PATH
+set PATH $shim $PATH
+pushd $base/wt >/dev/null
+agents-init --silent 2>/dev/null
+check "link made meanwhile: exits 0" 0 $status
+popd >/dev/null
+set PATH $old_path
+check "link made meanwhile: rules reachable" "private rules" (cat $base/wt/AGENTS.md)
+check "link made meanwhile: nothing added to AGENTS/" "" (find $base/moved/AGENTS -name .git -prune -o -type l -print | string collect)
+
 # An AGENTS/ directory the worktree already has is kept and used.
 command mv $base/moved $base/main
 git -C $base/main worktree repair $base/wt >/dev/null 2>&1

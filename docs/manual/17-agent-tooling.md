@@ -166,9 +166,9 @@ wrappers pass no mode flag, so a launch never changes a project's mode.
 Outside a git repository a new project is private, since there is nothing
 to publish. So is a clone of a private project: its `.gitignore` block from
 `agents-init` lists `AGENTS.md`, but `AGENTS/` itself is not in the clone. A
-warning says so; copy `AGENTS/` over from the checkout that has it. `--private` on a public project is refused: whatever was
-published is already in the project's history, so going back is a manual
-decision.
+warning says so; copy `AGENTS/` over from the checkout that has it.
+`--private` on a public project is refused: whatever was published is
+already in the project's history, so going back is a manual decision.
 
 ### Linked worktrees
 
