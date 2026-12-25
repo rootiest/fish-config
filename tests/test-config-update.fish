@@ -162,6 +162,13 @@ for flag in "" --force
     check "merge conflict '$flag': only the older stash is left" $old "$(git -C $CFG stash list --format=%H)"
     check "merge conflict '$flag': says so" true (yes_no string match -q '*merge was undone*' -- $OUT)
 end
+# The command it names for merging by hand gets as far as the conflict.
+set -l hint (string match -rg 'Merge by hand with .*?(pull .*? main)' -- $OUT | string split ' ')
+git -C $CFG stash push -q
+git -C $CFG $hint >/dev/null 2>&1
+check "merge conflict: the suggested command starts the merge" true (yes_no test -e $CFG/.git/MERGE_HEAD)
+git -C $CFG merge --abort
+git -C $CFG stash pop -q
 check "merge conflict: local edit back" "base edited" (cat $CFG/b.fish | string join ' ')
 
 section "config-update: states it refuses"

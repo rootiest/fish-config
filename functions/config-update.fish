@@ -188,7 +188,7 @@ function config-update --description 'Pull latest fish config from upstream'
             # nothing to abort.
             if git -C "$CONFIG_DIR" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1
                 if git -C "$CONFIG_DIR" merge --abort 2>/dev/null 1>/dev/null
-                    echo "$c_dim""The merge was undone. Merge by hand with $c_cmd""git -C $CONFIG_DIR pull $REMOTE_URL main$c_reset" >&2
+                    echo "$c_dim""The merge was undone. Merge by hand with $c_cmd""git -C $CONFIG_DIR pull --no-rebase $REMOTE_URL main$c_reset" >&2
                 else
                     echo "$c_err""Error:$c_reset The merge could not be undone; run $c_cmd""git -C $CONFIG_DIR merge --abort$c_reset" >&2
                     test -n "$stash"
