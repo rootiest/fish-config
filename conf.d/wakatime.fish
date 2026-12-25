@@ -62,7 +62,20 @@ function __wakatime_fish_tick
         end
     end
 
-    set -l exec_command_str (string split -f1 ' ' "$argv")
+    # Local modification: the entity is the command word only. Upstream sends
+    # everything before the first space. `read --tokenize` splits the line the
+    # way fish does, so quoted text stays in one piece; blank tokens (line
+    # breaks) and leading NAME=value words are skipped, and a word that fish
+    # does not know as a command is reported as "unknown".
+    set -l words
+    printf '%s\0' "$argv" | read --null --tokenize --array words
+    while set -q words[1]; and string match -qr '^(\s*$|\w+=)' -- $words[1]
+        set -e words[1]
+    end
+    set -l exec_command_str unknown
+    if type -q -- (string replace -r '^~(?=/)' $HOME -- "$words[1]")
+        set exec_command_str $words[1]
+    end
 
     if test "$exec_command_str" = exit
         return 0

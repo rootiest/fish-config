@@ -163,9 +163,11 @@ Every shell command is reported to WakaTime for time-tracking, but only when
 the `wakatime` CLI (on `$PATH`, or `~/.wakatime/wakatime-cli`) is found. It is
 looked up once; with no CLI the hook is never registered and costs nothing.
 
-For each command the hook sends two things: the first word of the command
-line (for example `git`, never its arguments) as the entity, and a project
-name. Inside a git repository the project is the repository directory name;
+For each command the hook sends two things: the command word (for example
+`git`, never its arguments) as the entity, and a project name. Variable
+assignments in front of the command are skipped, so `LANG=C git log` is sent as
+`git`, and a word that fish does not know as a command is sent as `unknown`.
+Inside a git repository the project is the repository directory name;
 elsewhere it is `Terminal`.
 
 Opt-outs:
