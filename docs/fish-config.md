@@ -3151,7 +3151,10 @@ functions). They are active in all interactive sessions.
     A real instruction file that the project deliberately tracks -- in
     git's index, in a project whose .gitignore is non-empty -- is left
     exactly where it is, with a warning, rather than moved into AGENTS/ and
-    replaced by a symlink. See _agents_init_path_is_protected.
+    replaced by a symlink. See _agents_init_path_is_protected. A tracked
+    symlink that does not point into AGENTS/ (CLAUDE.md -> AGENTS.md, say) is
+    the project's own too, and is neither removed nor repointed. See
+    _agents_init_link_is_protected.
 
     Scaffolding runs only inside a git repository, or in a directory that
     already has an AGENTS.md, CLAUDE.md, or AGENTS/. Elsewhere it is a
@@ -3167,6 +3170,14 @@ functions). They are active in all interactive sessions.
     clears the repository-local key: if the key is still in effect from
     another scope (global, system, include), it names that origin on stderr,
     exits 1 and does not scaffold.
+
+    A linked git worktree (git worktree add) uses the AGENTS/ of the main
+    worktree: AGENTS/ and the private instruction files become links to it,
+    kept out of git status, and nothing else is changed or committed. Edits
+    made through them are committed by the next run in the main worktree.
+    This needs a main worktree that is scaffolded, and does not touch an
+    AGENTS/ directory the linked one already has. See
+    _agents_init_link_worktree.
 
     Two modes, recorded in AGENTS/.mode. In both, each real file lives in
     the repository whose visibility matches it, and the other side holds a
@@ -3190,6 +3201,9 @@ functions). They are active in all interactive sessions.
     Nothing is committed in the project; review and commit it yourself.
     --private on a public project is refused: what was published is already
     in history. Wrapper launches pass no mode flag and never change modes.
+    A checkout without AGENTS/ whose .gitignore block from agents-init lists
+    AGENTS.md is a clone of a private project: it is scaffolded in private
+    mode, with a warning that the instructions themselves are missing.
 
     File layout after setup (private mode):
       AGENTS/AGENTS.md          canonical root agent spec (real file)
@@ -3274,7 +3288,8 @@ functions). They are active in all interactive sessions.
       1  Fatal error (git init failed, move failed, the AGENTS/ commit was
          rejected, or an unresolved rebase blocked it), --enable refused
          because .agents-disabled exists, a migration precondition failed,
-         or --private given for a public project; also --enable when
+         or --private given for a public project, or --pull or a mode change
+         asked for in a linked worktree; also --enable when
          unsetting the git key failed or the key is still
          in effect from another scope (global/system), which is reported on
          stderr with its origin
@@ -3297,7 +3312,7 @@ functions). They are active in all interactive sessions.
     agents-init --public
     agents-init --pull
 
-**Dependencies:** `_agents_init_find`, `_agents_init_sync_instructions`, `_agents_init_sync_public`, `_agents_init_migrate_public`, `_agents_repo_install_tools`, `_agents_repo_sync`, `_agents_init_ensure_gitignore`, `_agents_init_prune_gitignore`, `_agents_init_pull`
+**Dependencies:** `_agents_init_main_worktree`, `_agents_init_link_worktree`, `_agents_init_find`, `_agents_init_sync_instructions`, `_agents_init_sync_public`, `_agents_init_migrate_public`, `_agents_repo_install_tools`, `_agents_repo_sync`, `_agents_init_ensure_gitignore`, `_agents_init_prune_gitignore`, `_agents_init_pull`
 
 **Classification:** `self-limiting(rm,mkdir,grep)`, `bypasses-shadow(mv)`, `manual-section(17-agent-tooling)`
 
@@ -3319,8 +3334,10 @@ functions). They are active in all interactive sessions.
     while this holds the personal memory an agent accumulates.
 
     Memory does not live in any project tree. Claude keeps it under
-    ~/.claude/projects/<mangled-path>/memory/ and agy keeps its knowledge
-    store under ~/.gemini/antigravity-cli/, both outside every repository.
+    ~/.claude/projects/<mangled-path>/memory/ (the project path with every
+    character that is not a letter or digit replaced by a dash) and agy
+    keeps its knowledge store under ~/.gemini/antigravity-cli/, both outside
+    every repository.
 
     Entries are keyed by normalized git remote URL rather than by path, so
     the key survives a machine change or a directory rename. The live
@@ -3328,6 +3345,12 @@ functions). They are active in all interactive sessions.
     and restore the same operation: on a new machine, clone the vault once
     and the first agents-vault run in any project relinks its memory
     automatically. No manifest and no batch restore step are involved.
+
+    When a live directory and the vault both hold memory (an agent was
+    started without the wrapper, say), linking keeps both sides: a live file
+    that differs from the vault's is saved beside it under a timestamped name
+    (MEMORY.copy-20260102-030405.md) and named in a warning, which --silent
+    does not hide. The live directory is only replaced after that succeeded.
 
     Only curated memory is tracked. Session transcripts are excluded (tens
     of megabytes per project, growing per session). Paths are allowlisted,
@@ -3455,8 +3478,10 @@ functions). They are active in all interactive sessions.
       --status prints its report on stdout: the vault path, the remote and
       how far ahead of it the vault is, a warning for an unresolved rebase,
       then one line per entry reading "linked" or "orphan", the slug, and the
-      file count. Every other mode prints only verbosity-gated progress
-      lines, and nothing at all when there was nothing to do.
+      file count, then one "not backed up" line per Claude memory directory
+      that has files and is not linked into the vault. Every other mode
+      prints only verbosity-gated progress lines, and nothing at all when
+      there was nothing to do.
 
     Notes:
       Set __fish_agent_vault_dir to relocate the vault. Set
@@ -3552,7 +3577,7 @@ functions). They are active in all interactive sessions.
     agents-vault --adopt=git.rootiest.dev-rootiest-fish-config
     agents-vault --restore
 
-**Dependencies:** `_agents_vault_dir`, `_agents_repo_slug`, `_agents_repo_local_slug`, `_agents_repo_ensure_symlink`, `_agents_repo_sync`, `_agents_repo_install_tools`, `_agents_vault_bgpush`, `_agents_vault_prune_agy`, `_private_dir`, `_agents_vault_ensure_gitignore`, `git`, `hostname`
+**Dependencies:** `_agents_vault_dir`, `_agents_repo_slug`, `_agents_repo_local_slug`, `_agents_repo_ensure_symlink`, `_agents_repo_merge_dir`, `_agents_vault_warn_kept`, `_agents_vault_claude_dir`, `_agents_repo_sync`, `_agents_repo_install_tools`, `_agents_vault_bgpush`, `_agents_vault_prune_agy`, `_private_dir`, `_agents_vault_ensure_gitignore`, `git`, `hostname`
 
 **Classification:** `self-limiting(rm,mkdir)`, `manual-section(17-agent-tooling)`
 
@@ -4305,14 +4330,27 @@ functions). They are active in all interactive sessions.
     through colored messages. After a successful pull the function prints a
     short summary of changed files; run exec fish to reload the shell.
 
+    The update is only applied to the main branch, and not while a merge is
+    in progress. Local edits to tracked files stop it unless --force is
+    given; untracked files never do.
+
+    With --force, local edits are stashed first and restored afterwards. Only
+    the stash this run made is ever popped, never an older one. If the update
+    cannot be merged, the merge is undone and the edits are put back, so the
+    configuration is left as it was. If the update goes in but the edits
+    conflict with it, the updated configuration is left without them, and
+    they stay in the stash; the message says so.
+
     Arguments:
       -h, --help      Show this help message and exit
-      -f, --force     Stash local changes before pulling, then pop the stash
+      -f, --force     Stash local changes before pulling, then restore them
       -n, --dry-run   Check for upstream changes without applying them
 
     Exit Status:
       0  Config updated (or already up to date)
-      1  Update failed (network error, merge conflict, or not a git repo)
+      1  Update failed (network error, merge conflict, not a git repo, not on
+         main, or local changes without --force); or the update was applied but
+         the stashed changes conflict with it and stay in the stash
       2  Unknown option
 
     Example:
@@ -6078,6 +6116,12 @@ configured git remote:
 - `config-update --dry-run` — Preview available changes without applying them
 - `config-update --force` — Stash local changes, pull, then restore the stash
 
+The update applies to the `main` branch only. Untracked files do not get in
+its way. If it cannot be merged with commits of your own, the merge is undone
+and any stashed edits are put back; if only the stashed edits conflict with it,
+the update stays applied and the edits stay in the stash. Either way a message
+says what happened, and older stashes are never touched.
+
 All git output is suppressed. Run `exec fish` after a successful update to reload.
 
 ---
@@ -7301,9 +7345,35 @@ Choosing a mode:
 A project with no `AGENTS/.mode` is private. The `claude` and `agy`
 wrappers pass no mode flag, so a launch never changes a project's mode.
 Outside a git repository a new project is private, since there is nothing
-to publish. `--private` on a public project is refused: whatever was
-published is already in the project's history, so going back is a manual
-decision.
+to publish. So is a clone of a private project: its `.gitignore` block from
+`agents-init` lists `AGENTS.md`, but `AGENTS/` itself is not in the clone. A
+warning says so; copy `AGENTS/` over from the checkout that has it.
+`--private` on a public project is refused: whatever was published is
+already in the project's history, so going back is a manual decision.
+
+### Linked worktrees
+
+`AGENTS/` is ignored by git, so a worktree made with `git worktree add` has
+none. When the main worktree is scaffolded, `agents-init` links the new one to
+it instead of starting a second `AGENTS/`:
+
+    $WORKTREE/AGENTS           -> $PROJECT/AGENTS
+    $WORKTREE/AGENTS.md        -> AGENTS/AGENTS.md (private mode)
+    $WORKTREE/AGENTS.local.md  -> AGENTS/AGENTS.local.md (public mode)
+
+Subdirectories that have such a file and exist in the worktree are linked the
+same way. That is all that happens there: no tracked file changes, `.gitignore`
+included, and nothing is committed. A link that `.gitignore` does not cover is
+listed in the repository's `.git/info/exclude`, so it never shows up as a file
+to commit, and `git worktree remove` works as usual.
+
+Both worktrees then edit the same files. What an agent writes through the links
+is committed to `AGENTS/`, and its devlogs are copied to the vault, by the next
+run in the main worktree. `--pull` and a change of mode are refused in the
+linked one for the same reason. An `AGENTS/` directory a worktree already has
+is kept and used as before; to switch it over, move what you need out of it,
+delete it together with the `AGENTS.md` or `AGENTS.local.md` link, and run
+`agents-init`.
 
 ### Migrating a private project
 
@@ -7434,6 +7504,13 @@ When a directory is skipped for this reason, `agents-init` prints a
 warning naming the file and explaining why, rather than staying silent
 about a directory it chose not to touch.
 
+A symlink the project tracks is the project's own as well, in both modes
+and whatever `.gitignore` holds: `CLAUDE.md` pointing at `AGENTS.md`, or
+`AGENTS.md` pointing at `docs/agents.md`, is neither removed nor repointed.
+In private mode, a tracked `AGENTS.md` symlink means its directory is left
+as it is, with a warning. Only a link that points into `AGENTS/` is treated
+as one `agents-init` made, tracked or not.
+
 This rule, and the scenario tables below, describe private mode. Public
 mode never adopts a real `AGENTS.md` at all, whatever `.gitignore` holds.
 A real `CLAUDE.md` it finds is left alone when tracked; an untracked one
@@ -7445,10 +7522,11 @@ is treated as private and becomes that directory's `AGENTS.local.md`.
 Every combination of what a directory can hold, laid out directly. "No"
 in the tracked column also covers a tracked file in a project with no
 populated `.gitignore` (the bootstrap case, above) — both behave the same
-way. Whenever the tracked column reads "Yes", that reason always wins
-over the identical-or-different comparison below it, and the warning
-printed names the file as tracked rather than as differing — the outcome
-(left alone) is the same either way, only the explanation differs.
+way; for a symlink, `.gitignore` plays no part. Whenever the tracked
+column reads "Yes", that reason always wins over the
+identical-or-different comparison below it, and the warning printed names
+the file as tracked rather than as differing — the outcome (left alone) is
+the same either way, only the explanation differs.
 
 Settling a directory for the first time — a real `AGENTS.md`, a real
 `CLAUDE.md`, both, or neither, discovered fresh:
@@ -7464,6 +7542,10 @@ Settling a directory for the first time — a real `AGENTS.md`, a real
     Both, different content           n/a                    Neither touched; warns, resolve by hand.
     Mirror has CLAUDE.md (real)       n/a                    Flipped in place: renamed, nothing lost.
     Correct AGENTS.md symlink exists  n/a                    Nothing happens -- already settled.
+    AGENTS.md symlink elsewhere       No                     Repointed at AGENTS/.
+    AGENTS.md symlink elsewhere       Yes                    Directory left exactly as it is; warns.
+    CLAUDE.md symlink (any mode)      No                     Removed.
+    CLAUDE.md symlink (any mode)      Yes                    Kept, unless it points into AGENTS/.
 
 A new real file appearing after a directory's mirror has already settled
 — an agent's own `/init`-style command, for instance, writing a fresh
@@ -7662,6 +7744,23 @@ and similar host-scoped locations — into its own host-scoped repository.
 The `claude`/`agy` wrappers sync both on every launch. See
 `__fish_agent_vault_autopush` in Section 7 for its one user-facing
 configuration variable; command-line usage for both tools is in Section 5.
+
+Claude names a project's directory after its path, with every character
+that is not a letter or digit replaced by a dash: `/home/u/qmk_firmware`
+becomes `-home-u-qmk-firmware`. Two projects whose paths differ only in such
+characters share one directory, so they also share one vault entry, the one
+of whichever was linked first. A directory that an earlier version linked
+under a wrong name is removed once the right one is linked, as long as it
+holds nothing else. `agents-vault --status` lists every Claude memory
+directory that has files and is not linked, as "not backed up".
+
+A live memory directory becomes a symlink into the vault. When it already
+holds files of its own (an agent was started without the wrapper, or the
+vault was just cloned), linking merges it and keeps both sides: a file that
+differs from the vault's is saved beside it under a timestamped name, such as
+`MEMORY.copy-20260102-030405.md`, and a warning names it. Compare the two,
+keep what you want in the original, and delete the copy. If any step fails,
+the live directory stays where it was and the next run tries again.
 
 A project's `AGENTS/` repository has no remote, so `agents-vault` also
 copies its `AGENTS/devlogs/` — the handoff documents and the backups saved
