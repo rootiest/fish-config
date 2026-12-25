@@ -164,9 +164,35 @@ Choosing a mode:
 A project with no `AGENTS/.mode` is private. The `claude` and `agy`
 wrappers pass no mode flag, so a launch never changes a project's mode.
 Outside a git repository a new project is private, since there is nothing
-to publish. `--private` on a public project is refused: whatever was
-published is already in the project's history, so going back is a manual
-decision.
+to publish. So is a clone of a private project: its `.gitignore` block from
+`agents-init` lists `AGENTS.md`, but `AGENTS/` itself is not in the clone. A
+warning says so; copy `AGENTS/` over from the checkout that has it.
+`--private` on a public project is refused: whatever was published is
+already in the project's history, so going back is a manual decision.
+
+### Linked worktrees
+
+`AGENTS/` is ignored by git, so a worktree made with `git worktree add` has
+none. When the main worktree is scaffolded, `agents-init` links the new one to
+it instead of starting a second `AGENTS/`:
+
+    $WORKTREE/AGENTS           -> $PROJECT/AGENTS
+    $WORKTREE/AGENTS.md        -> AGENTS/AGENTS.md (private mode)
+    $WORKTREE/AGENTS.local.md  -> AGENTS/AGENTS.local.md (public mode)
+
+Subdirectories that have such a file and exist in the worktree are linked the
+same way. That is all that happens there: no tracked file changes, `.gitignore`
+included, and nothing is committed. A link that `.gitignore` does not cover is
+listed in the repository's `.git/info/exclude`, so it never shows up as a file
+to commit, and `git worktree remove` works as usual.
+
+Both worktrees then edit the same files. What an agent writes through the links
+is committed to `AGENTS/`, and its devlogs are copied to the vault, by the next
+run in the main worktree. `--pull` and a change of mode are refused in the
+linked one for the same reason. An `AGENTS/` directory a worktree already has
+is kept and used as before; to switch it over, move what you need out of it,
+delete it together with the `AGENTS.md` or `AGENTS.local.md` link, and run
+`agents-init`.
 
 ### Migrating a private project
 
@@ -297,6 +323,13 @@ When a directory is skipped for this reason, `agents-init` prints a
 warning naming the file and explaining why, rather than staying silent
 about a directory it chose not to touch.
 
+A symlink the project tracks is the project's own as well, in both modes
+and whatever `.gitignore` holds: `CLAUDE.md` pointing at `AGENTS.md`, or
+`AGENTS.md` pointing at `docs/agents.md`, is neither removed nor repointed.
+In private mode, a tracked `AGENTS.md` symlink means its directory is left
+as it is, with a warning. Only a link that points into `AGENTS/` is treated
+as one `agents-init` made, tracked or not.
+
 This rule, and the scenario tables below, describe private mode. Public
 mode never adopts a real `AGENTS.md` at all, whatever `.gitignore` holds.
 A real `CLAUDE.md` it finds is left alone when tracked; an untracked one
@@ -308,10 +341,11 @@ is treated as private and becomes that directory's `AGENTS.local.md`.
 Every combination of what a directory can hold, laid out directly. "No"
 in the tracked column also covers a tracked file in a project with no
 populated `.gitignore` (the bootstrap case, above) — both behave the same
-way. Whenever the tracked column reads "Yes", that reason always wins
-over the identical-or-different comparison below it, and the warning
-printed names the file as tracked rather than as differing — the outcome
-(left alone) is the same either way, only the explanation differs.
+way; for a symlink, `.gitignore` plays no part. Whenever the tracked
+column reads "Yes", that reason always wins over the
+identical-or-different comparison below it, and the warning printed names
+the file as tracked rather than as differing — the outcome (left alone) is
+the same either way, only the explanation differs.
 
 Settling a directory for the first time — a real `AGENTS.md`, a real
 `CLAUDE.md`, both, or neither, discovered fresh:
@@ -327,6 +361,10 @@ Settling a directory for the first time — a real `AGENTS.md`, a real
     Both, different content           n/a                    Neither touched; warns, resolve by hand.
     Mirror has CLAUDE.md (real)       n/a                    Flipped in place: renamed, nothing lost.
     Correct AGENTS.md symlink exists  n/a                    Nothing happens -- already settled.
+    AGENTS.md symlink elsewhere       No                     Repointed at AGENTS/.
+    AGENTS.md symlink elsewhere       Yes                    Directory left exactly as it is; warns.
+    CLAUDE.md symlink (any mode)      No                     Removed.
+    CLAUDE.md symlink (any mode)      Yes                    Kept, unless it points into AGENTS/.
 
 A new real file appearing after a directory's mirror has already settled
 — an agent's own `/init`-style command, for instance, writing a fresh
@@ -525,6 +563,23 @@ and similar host-scoped locations — into its own host-scoped repository.
 The `claude`/`agy` wrappers sync both on every launch. See
 `__fish_agent_vault_autopush` in Section 7 for its one user-facing
 configuration variable; command-line usage for both tools is in Section 5.
+
+Claude names a project's directory after its path, with every character
+that is not a letter or digit replaced by a dash: `/home/u/qmk_firmware`
+becomes `-home-u-qmk-firmware`. Two projects whose paths differ only in such
+characters share one directory, so they also share one vault entry, the one
+of whichever was linked first. A directory that an earlier version linked
+under a wrong name is removed once the right one is linked, as long as it
+holds nothing else. `agents-vault --status` lists every Claude memory
+directory that has files and is not linked, as "not backed up".
+
+A live memory directory becomes a symlink into the vault. When it already
+holds files of its own (an agent was started without the wrapper, or the
+vault was just cloned), linking merges it and keeps both sides: a file that
+differs from the vault's is saved beside it under a timestamped name, such as
+`MEMORY.copy-20260102-030405.md`, and a warning names it. Compare the two,
+keep what you want in the original, and delete the copy. If any step fails,
+the live directory stays where it was and the next run tries again.
 
 A project's `AGENTS/` repository has no remote, so `agents-vault` also
 copies its `AGENTS/devlogs/` — the handoff documents and the backups saved

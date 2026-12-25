@@ -185,6 +185,32 @@ ln -s AGENTS.md $r/CLAUDE.md
 _agents_init_sync_public $r $r/AGENTS . >/dev/null
 check "symlink: removed" false (yes_no test -L $r/CLAUDE.md)
 
+# A symlink the project tracks is the project's own.
+set -l r (new_repo)
+mkdir -p $r/AGENTS $r/sub
+echo public >$r/AGENTS.md
+echo scoped >$r/sub/AGENTS.md
+ln -s AGENTS.md $r/CLAUDE.md
+ln -s AGENTS.md $r/sub/CLAUDE.md
+git -C $r add -A -- AGENTS.md CLAUDE.md sub
+git -C $r commit -qm c
+for rel in . sub
+    set -l out (_agents_init_sync_public $r $r/AGENTS $rel)
+    check "tracked symlink ($rel): exits 0" 0 $status
+    check "tracked symlink ($rel): kept" AGENTS.md (readlink $r/$rel/CLAUDE.md)
+    check "tracked symlink ($rel): no removal reported" false (yes_no string match -q '*CLAUDE.md*' -- "$out")
+end
+check "tracked symlink: nothing tracked changed" "" (git -C $r diff --name-status HEAD | string collect)
+
+# ... unless it points into AGENTS/: that is an older run's link.
+set -l r (new_repo)
+mkdir -p $r/AGENTS
+ln -s AGENTS/CLAUDE.md $r/CLAUDE.md
+git -C $r add CLAUDE.md
+git -C $r commit -qm c
+_agents_init_sync_public $r $r/AGENTS . >/dev/null
+check "tracked symlink into AGENTS/: removed" false (yes_no test -L $r/CLAUDE.md)
+
 # Untracked CLAUDE.md identical to the existing mirror file: dropped.
 set -l r (new_repo)
 mkdir -p $r/AGENTS
@@ -302,6 +328,27 @@ echo "not a dir" >$r/AGENTS
 _agents_init_sync_public $r $r/AGENTS functions >/dev/null 2>&1
 check "mkdir failure -> 1" 1 $status
 check "mkdir failure: blocking file untouched" "not a dir" (cat $r/AGENTS)
+
+#   ─────────────────── _agents_init_link_is_protected ──────────────────
+
+section _agents_init_link_is_protected
+
+set -l r (new_repo)
+mkdir -p $r/MY-AGENTS
+echo x >$r/real.md
+ln -s real.md $r/tracked
+ln -s real.md $r/untracked
+ln -s MY-AGENTS/x.md $r/lookalike
+ln -s AGENTS/AGENTS.md $r/into
+ln -s ../AGENTS/sub/AGENTS.md $r/into-up
+git -C $r add real.md tracked lookalike into into-up
+check "tracked symlink" 0 (_agents_init_link_is_protected $r $r/tracked; echo $status)
+check "tracked symlink into a directory merely ending in AGENTS" 0 (_agents_init_link_is_protected $r $r/lookalike; echo $status)
+check "untracked symlink" 1 (_agents_init_link_is_protected $r $r/untracked; echo $status)
+check "tracked symlink into AGENTS/" 1 (_agents_init_link_is_protected $r $r/into; echo $status)
+check "tracked symlink into ../AGENTS/" 1 (_agents_init_link_is_protected $r $r/into-up; echo $status)
+check "real file" 1 (_agents_init_link_is_protected $r $r/real.md; echo $status)
+check "missing path" 1 (_agents_init_link_is_protected $r $r/nope; echo $status)
 
 #   ─────────────────────── _agents_init_strip_note ────────────────
 

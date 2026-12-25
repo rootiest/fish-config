@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # DEPENDENCIES
-#   _agents_init_strip_note, _agents_init_stub, _agents_init_sync_public
+#   _agents_init_strip_note, _agents_init_stub, _agents_init_sync_public,
+#   _agents_init_link_is_protected
 #
 # CLASSIFICATION
 #   self-limiting(rm,mkdir,grep), bypasses-shadow(mv)
@@ -26,8 +27,8 @@
 #   (_agents_init_stub --public <rel>). No private content is ever copied
 #   into a public file: promoting it is the user's deliberate choice. A
 #   real <rel>/AGENTS.md already in the project (a tracked file agents-init
-#   left alone) is kept as it is. _agents_init_sync_public then creates the
-#   links both ways.
+#   left alone) is kept as it is, and so is a tracked symlink of its own.
+#   _agents_init_sync_public then creates the links both ways.
 #
 #   The "AGENTS.md" line in every "Added by agents-init" block of .gitignore
 #   becomes "AGENTS.local.md"; lines outside those blocks are the user's and
@@ -139,14 +140,16 @@ function _agents_init_migrate_public --argument-names root agents_dir
 
         # The project side: replace the private-mode link with a public starter.
         set -l pfile "$pdir/AGENTS.md"
-        if test -L "$pfile"
+        set -l own_link 0
+        _agents_init_link_is_protected "$root" "$pfile"; and set own_link 1
+        if test $own_link -eq 0; and test -L "$pfile"
             rm -f "$pfile"
             or begin
                 echo "_agents_init_migrate_public: could not remove $pfile" >&2
                 return 1
             end
         end
-        if not test -e "$pfile"
+        if test $own_link -eq 0; and not test -e "$pfile"
             mkdir -p "$pdir"
             _agents_init_stub --public $rel >"$pfile"
             or begin

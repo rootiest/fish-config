@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # DEPENDENCIES
-#   _agents_init_stub
+#   _agents_init_stub, _agents_init_link_is_protected
 #
 # CLASSIFICATION
 #   self-limiting(rm,mkdir), bypasses-shadow(mv)
@@ -31,7 +31,8 @@
 #   2. CLAUDE.md. A tracked one is left alone. An untracked real one is
 #      presumed private, so it becomes the mirror's AGENTS.local.md (or is
 #      dropped when identical to it) -- never the public file. A leftover
-#      symlink is removed.
+#      symlink is removed, unless it is the project's own: tracked, and not
+#      pointing into AGENTS/ (see _agents_init_link_is_protected).
 #   3. The private file. The root gets the local stub when it has none;
 #      a child gets one only if the user created AGENTS/<rel>/AGENTS.local.md.
 #      A real, untracked <rel>/AGENTS.local.md (an agent wrote it directly)
@@ -104,7 +105,9 @@ function _agents_init_sync_public --argument-names root agents_dir rel
     end
 
     # ── 2: CLAUDE.md -- untracked content is private ──
-    if test -L "$proj_claude"
+    if _agents_init_link_is_protected "$root" "$proj_claude"
+        # The project's own link. Not ours to touch.
+    else if test -L "$proj_claude"
         rm -f "$proj_claude"
         or begin
             echo "_agents_init_sync_public: could not remove $proj_claude" >&2
@@ -163,6 +166,7 @@ function _agents_init_sync_public --argument-names root agents_dir rel
 
     # ── 4: links ──
     if test -f "$mirror_loc"; and not test -f "$proj_loc" -a ! -L "$proj_loc"
+        and not _agents_init_link_is_protected "$root" "$proj_loc"
         if not test -L "$proj_loc"; or test (readlink "$proj_loc") != "$loc_target"
             rm -f "$proj_loc"
             ln -s "$loc_target" "$proj_loc"

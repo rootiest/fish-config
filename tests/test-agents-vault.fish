@@ -215,6 +215,174 @@ check "adoption imports live-only file" live-only (cat $a/vault/liveonly.md)
 check "adoption keeps vault-only file" vault-only (cat $a/vault/vaultonly.md)
 check "adoption replaced dir with link" true (test -L $a/live/memory; and echo true; or echo false)
 
+set -l kept $a/vault/shared.copy-*.md
+check "adoption saves the differing live file beside it" live-version (cat $kept)
+check "adoption leaves nothing set aside" memory (command ls -A $a/live | string collect)
+
+# A second round (the link was lost and the directory written again) does not
+# copy a difference that an earlier run already saved.
+command rm -f $a/live/memory
+mkdir -p $a/live/memory
+echo live-version >$a/live/memory/shared.md
+echo live-only >$a/live/memory/liveonly.md
+set -l again (_agents_repo_ensure_symlink $a/live/memory $a/vault)
+check "second adoption makes no further copy" 1 (count $a/vault/shared.copy-*.md)
+check "second adoption only reports the link" 1 (count $again)
+
+# A failure at any step leaves the live directory where it was, and the next
+# run completes without piling up copies.
+for step in cp mv ln
+    set -l b (mktemp -d)
+    set -ga TMPDIRS $b
+    mkdir -p $b/vault $b/live/memory/deep
+    echo vault-version >$b/vault/shared.md
+    echo live-version >$b/live/memory/shared.md
+    echo nested >$b/live/memory/deep/note.md
+    # The last step of each kind: cp fails on the nested file, after the
+    # differing one is saved; mv only when setting the directory aside.
+    set -l at $b/live/memory/deep/note.md
+    test $step = mv; and set at memory.old-
+    test $step = ln; and set at $b/live/memory
+    set -l bpath $PATH
+    set PATH (failing_shim $step $at) $PATH
+    _agents_repo_ensure_symlink $b/live/memory $b/vault >/dev/null 2>&1
+    set -l brc $status
+    set PATH $bpath
+    check "failing $step: returns 1" 1 "$brc"
+    check "failing $step: live directory still real" false (test -L $b/live/memory; and echo true; or echo false)
+    check "failing $step: live files intact" "live-version nested" (cat $b/live/memory/shared.md $b/live/memory/deep/note.md | string join ' ')
+    check "failing $step: vault copy intact" vault-version (cat $b/vault/shared.md)
+    _agents_repo_ensure_symlink $b/live/memory $b/vault >/dev/null
+    check "failing $step: retry links" 0 $status
+    check "failing $step: retry has one copy" 1 (count $b/vault/shared.copy-*.md)
+    check "failing $step: retry has both versions" "live-version vault-version" (cat $b/vault/shared.copy-*.md $b/vault/shared.md | string join ' ')
+    check "failing $step: retry has the nested file" nested (cat $b/live/memory/deep/note.md)
+end
+
+# Another launch links the same directory at the same time. A shim plays its
+# part at the critical moment: it runs a script, then the real command.
+function meddling_shim --argument-names name match script
+    set -l d (mktemp -d)
+    set -ga TMPDIRS $d
+    printf '%s\n' \
+        '#!/bin/sh' \
+        "case \"\$*\" in *$match*) $script ;; esac" \
+        "exec "(command -s $name)" \"\$@\"" >$d/$name
+    chmod +x $d/$name
+    printf '%s\n' $d
+end
+
+# <case> <command> <script>; $v and $l are the vault and the live directory.
+for case in \
+    "copy fails|cp|echo other >\$v/shared.copy-20260102-030405.md; exit 1" \
+    "same copy name|cp|echo other >\$v/shared.copy-20260102-030405.md" \
+    "same new file|cp|echo other >\$v/new.md" \
+    "late write|mv|echo late >\$l/late.md; echo changed >\$l/new.md" \
+    "link made first|mv|/bin/mv \"\$@\"; ln -s \$v \$l; exit 0"
+    set -l part (string split '|' -- $case)
+    set -l b (mktemp -d)
+    set -ga TMPDIRS $b
+    set -l v $b/vault
+    set -l l $b/live/memory
+    mkdir -p $v $l
+    echo vault-version >$v/shared.md
+    echo live-version >$l/shared.md
+    echo mine >$l/new.md
+    set -l match shared.md
+    test "$part[1]" = "same new file"; and set match new.md
+    test $part[2] = mv; and set match memory.old-
+    set -l bpath $PATH
+    set -l script (string replace -a '$v' $v -- $part[3] | string replace -a '$l' $l)
+    set PATH (meddling_shim $part[2] $match $script) (meddling_shim date + "echo 20260102-030405; exit 0") $PATH
+    _agents_repo_ensure_symlink $l $v >/dev/null 2>&1
+    set -l brc $status
+    set PATH $bpath
+    set -l all (cat $v/*.md | sort | string join ' ')
+    switch $part[1]
+        case "copy fails"
+            check "$part[1]: returns 1" 1 $brc
+            check "$part[1]: the other launch's copy survives" "mine other vault-version" $all
+            check "$part[1]: live file intact" live-version (cat $l/shared.md)
+        case "same copy name"
+            check "$part[1]: returns 0" 0 $brc
+            check "$part[1]: all versions kept" "live-version mine other vault-version" $all
+        case "same new file"
+            check "$part[1]: returns 0" 0 $brc
+            check "$part[1]: all versions kept" "live-version mine other vault-version" $all
+            check "$part[1]: the first one keeps the name" other (cat $v/new.md)
+        case "late write"
+            check "$part[1]: returns 0" 0 $brc
+            check "$part[1]: nothing lost" "changed late live-version mine vault-version" $all
+        case "link made first"
+            check "$part[1]: returns 0" 0 $brc
+            check "$part[1]: nothing lost" "live-version mine vault-version" $all
+            check "$part[1]: no link inside the vault" "" (find $v -type l | string collect)
+    end
+    check "$part[1]: no temporary file left" "" (find $b -name '.merge-*' | string collect)
+    if test $brc -eq 0
+        check "$part[1]: linked" $v (readlink $l)
+        check "$part[1]: nothing set aside" memory (command ls -A $b/live | string collect)
+    end
+end
+
+# What was written meanwhile cannot be merged: the link stays, the directory
+# is kept, and the output names it.
+set -l b (mktemp -d)
+set -ga TMPDIRS $b
+mkdir -p $b/vault $b/live/memory
+echo note >$b/live/memory/n.md
+set -l bpath $PATH
+set PATH (meddling_shim mv memory.old- "echo late >$b/live/memory/late.md") (failing_shim cp late.md) $PATH
+set -l bout (_agents_repo_ensure_symlink $b/live/memory $b/vault 2>/dev/null)
+set -l brc $status
+set PATH $bpath
+check "late write fails: returns 0" 0 $brc
+check "late write fails: linked" $b/vault (readlink $b/live/memory)
+check "late write fails: directory kept" late (cat $b/live/memory.old-*/late.md)
+check "late write fails: output names it" true (string match -q "→ Kept both versions of memory*memory.old-*" -- $bout[1]; and echo true; or echo false)
+functions -e meddling_shim
+
+#   ───────────────────────────── merge_dir ───────────────────────────────
+echo ""
+echo "== _agents_repo_merge_dir =="
+
+set -l m (mktemp -d)
+set -ga TMPDIRS $m
+mkdir -p $m/src/sub $m/src/clash $m/dest/sub
+echo same >$m/src/same.md
+echo same >$m/dest/same.md
+echo hidden >$m/src/.hidden
+echo odd >$m/src/"odd
+name.md"
+echo one >$m/src/sub/n.md
+echo two >$m/dest/sub/n.md
+echo inside >$m/src/clash/f.md
+echo a-file >$m/dest/clash
+echo plain >$m/src/noext
+echo other >$m/dest/noext
+ln -s /nonexistent/elsewhere $m/src/dangling
+set -l src_before (count $m/src/* $m/src/.*)
+set -l mout (_agents_repo_merge_dir $m/src $m/dest)
+check "merge: exits 0" 0 $status
+check "merge: one line per differing entry" 3 (count $mout)
+check "merge: identical file not copied" 0 (count $m/dest/same.copy-*)
+check "merge: dot-led file copied" hidden (cat $m/dest/.hidden)
+check "merge: name with a newline copied" odd (cat $m/dest/"odd
+name.md")
+check "merge: nested difference keeps the original" two (cat $m/dest/sub/n.md)
+check "merge: nested difference saved beside it" one (cat $m/dest/sub/n.copy-*.md)
+check "merge: directory against a file keeps the file" a-file (cat $m/dest/clash)
+check "merge: directory against a file saved whole" inside (cat $m/dest/clash.copy-*/f.md)
+check "merge: name without an extension" plain (cat $m/dest/noext.copy-*)
+check "merge: dangling link copied as a link" /nonexistent/elsewhere (readlink $m/dest/dangling)
+check "merge: source untouched" $src_before (count $m/src/* $m/src/.*)
+set mout (_agents_repo_merge_dir $m/src $m/dest)
+check "merge: second run exits 0" 0 $status
+check "merge: second run has nothing to say" "" "$mout"
+check "merge: second run adds nothing" 3 (count $m/dest/*.copy-* $m/dest/sub/*.copy-*)
+_agents_repo_merge_dir $m/src $m/nope 2>/dev/null
+check "merge: refuses a missing destination" 1 $status
+
 # Repins a link that points somewhere else.
 set -l p (mktemp -d)
 set -ga TMPDIRS $p
@@ -222,6 +390,17 @@ mkdir -p $p/one $p/two
 ln -s $p/one $p/link
 _agents_repo_ensure_symlink $p/link $p/two >/dev/null
 check "repins a wrong link" (path resolve $p/two) (path resolve $p/link)
+
+#   ─────────────────────────── warn_kept ─────────────────────────────────
+echo ""
+echo "== _agents_vault_warn_kept =="
+
+set -l wmsg "→ Kept both versions of a.md: the other one is /v/a.copy-1.md" "→ Linked memory → /v"
+set -l wout (_agents_vault_warn_kept $wmsg 2>&1)
+check "warn_kept: only the kept file" 1 (count $wout)
+check "warn_kept: names it" true (string match -q '*a.copy-1.md*' -- "$wout"; and echo true; or echo false)
+check "warn_kept: on stderr" "" (_agents_vault_warn_kept $wmsg 2>/dev/null | string collect)
+check "warn_kept: silent without one" "" (_agents_vault_warn_kept 2>&1 | string collect)
 
 #   ─────────────────────────── sync policy ───────────────────────────────
 echo ""
@@ -352,7 +531,7 @@ set -l proj (new_repo https://git.rootiest.dev/rootiest/fish-config.git)
 set -l pslug git.rootiest.dev-rootiest-fish-config
 
 # Seed a live memory directory the way Claude would.
-set -l mangled (string replace -a '/' '-' -- $proj | string replace -a '.' '-')
+set -l mangled (_agents_vault_claude_dir $proj)
 mkdir -p $croot/$mangled/memory
 echo "a memory" >$croot/$mangled/memory/thing.md
 
@@ -399,7 +578,7 @@ set -g __fish_agent_vault_claude_root $croot2
 
 set -l proj2 (new_repo https://git.rootiest.dev/rootiest/agent-vault.git)
 set -l pslug2 git.rootiest.dev-rootiest-agent-vault
-set -l mangled2 (string replace -a '/' '-' -- $proj2 | string replace -a '.' '-')
+set -l mangled2 (_agents_vault_claude_dir $proj2)
 
 # Pre-seed the vault entry the way a cloned vault would already have it.
 # Deliberately no $croot2/$mangled2 directory at all -- not even the
@@ -434,7 +613,7 @@ set -g __fish_agent_vault_dir $vroot3/agent-vault
 set -g __fish_agent_vault_claude_root $croot3
 
 set -l proj3 (new_repo https://git.rootiest.dev/rootiest/link-fail-test.git)
-set -l mangled3 (string replace -a '/' '-' -- $proj3 | string replace -a '.' '-')
+set -l mangled3 (_agents_vault_claude_dir $proj3)
 
 # Make the mangled project path a plain FILE. _agents_repo_ensure_symlink's
 # own `mkdir -p (path dirname $link)` then fails outright (ENOTDIR), which
@@ -447,6 +626,213 @@ popd >/dev/null
 
 check "link failure: agents-vault exits 1" 1 "$rc"
 check "link failure: no link was left behind" false (test -L $croot3/$mangled3/memory; and echo true; or echo false)
+
+set -e __fish_agent_vault_dir
+set -e __fish_agent_vault_claude_root
+
+#   ──────────────────── Claude's directory names ─────────────────────────
+echo ""
+echo "== _agents_vault_claude_dir =="
+
+check "slashes and dots" -home-u--config-fish (_agents_vault_claude_dir /home/u/.config/fish)
+check underscore -home-u-qmk-firmware (_agents_vault_claude_dir /home/u/qmk_firmware)
+check "space, plus, at, tilde" -a-b-c-d-e (_agents_vault_claude_dir "/a b+c@d~e")
+check "letters and digits kept" -Ab9 (_agents_vault_claude_dir /Ab9)
+check "accented letter is one dash" -caf- (_agents_vault_claude_dir /café)
+check "emoji is two dashes" -x--y (_agents_vault_claude_dir /x🐟y)
+check "no path" 1 (_agents_vault_claude_dir ""; echo $status)
+
+echo ""
+echo "== agents-vault (special characters in the project path) =="
+
+set -l uroot (mktemp -d)
+set -ga TMPDIRS $uroot
+set -l uc $uroot/projects
+set -g __fish_agent_vault_dir $uroot/agent-vault
+set -g __fish_agent_vault_claude_root $uc
+set -l up $uroot/qmk_firmware
+command mv (new_repo https://git.rootiest.dev/rootiest/qmk.git) $up
+set -l uentry $uroot/agent-vault/projects/git.rootiest.dev-rootiest-qmk
+set -l unew $uc/(_agents_vault_claude_dir $up)
+set -l uold $uc/(string replace -ra '[/.]' '-' -- $up)
+check "fixture: the two names differ" false (test $unew = $uold; and echo true; or echo false)
+
+# What an earlier version left: its link under the old name, an empty entry,
+# and Claude's own files in a real directory under the right one.
+mkdir -p $uentry/claude/memory $uold $unew/memory
+ln -s $uentry/claude/memory $uold/memory
+echo real >$unew/memory/MEMORY.md
+set -l ustat (agents-vault --status | string collect)
+check "status: names a memory directory outside the vault" true (string match -q "*not backed up*"(path basename $unew)"*1 file*" -- $ustat; and echo true; or echo false)
+
+pushd $up >/dev/null
+agents-vault --silent
+set -l urc $status
+popd >/dev/null
+check "special path: exits 0" 0 "$urc"
+check "special path: memory reached the vault" real (cat $uentry/claude/memory/MEMORY.md)
+check "special path: Claude's directory is the link" true (test -L $unew/memory; and echo true; or echo false)
+check "special path: misnamed directory removed" false (test -e $uold; and echo true; or echo false)
+set ustat (agents-vault --status | string collect)
+check "status: nothing left outside the vault" false (string match -q "*not backed up*" -- $ustat; and echo true; or echo false)
+pushd $up >/dev/null
+set -l uagain (agents-vault 2>&1)
+popd >/dev/null
+check "special path: second run is silent" "" "$uagain"
+
+# A misnamed directory with anything else in it is not ours to remove.
+mkdir -p $uold
+ln -s $uentry/claude/memory $uold/memory
+echo session >$uold/session.jsonl
+pushd $up >/dev/null
+agents-vault --silent
+popd >/dev/null
+check "misnamed directory with other files is kept" "memory session.jsonl" (command ls -A $uold | string join ' ')
+command rm -r $uold
+
+# Nor is one whose link points outside the vault.
+mkdir -p $uold $uroot/mine
+ln -s $uroot/mine $uold/memory
+pushd $up >/dev/null
+agents-vault --silent
+popd >/dev/null
+check "misnamed directory with a foreign link is kept" $uroot/mine (readlink $uold/memory)
+command rm -r $uold
+
+# The slug changed too: only the misnamed link still knows the old entry.
+command rm -f $unew/memory
+mkdir -p $uold
+ln -s $uentry/claude/memory $uold/memory
+git -C $up remote set-url origin https://git.rootiest.dev/rootiest/qmk-two.git
+pushd $up >/dev/null
+agents-vault --silent
+popd >/dev/null
+set -l uentry2 $uroot/agent-vault/projects/git.rootiest.dev-rootiest-qmk-two
+check "slug change: entry migrated through the misnamed link" real (cat $uentry2/claude/memory/MEMORY.md)
+check "slug change: old entry gone" false (test -e $uentry; and echo true; or echo false)
+check "slug change: misnamed directory removed" false (test -e $uold; and echo true; or echo false)
+
+# --restore uses the same name.
+command rm -f $unew/memory
+sed -i "s|^path:.*|path:   $up|" $uentry2/origin
+agents-vault --restore --silent
+check "restore: links Claude's directory" real (cat $unew/memory/MEMORY.md)
+
+# So does --adopt.
+pushd $up >/dev/null
+agents-vault --adopt=qmk-adopted --silent
+popd >/dev/null
+check "adopt: links Claude's directory" (path resolve $uroot/agent-vault/projects/qmk-adopted/claude/memory) (path resolve $unew/memory)
+pushd $up >/dev/null
+agents-vault --silent
+popd >/dev/null
+
+# Two projects Claude keeps in one directory: the entry stays put instead of
+# changing its name with every launch.
+set -l twin $uroot/qmk-firmware
+command mv (new_repo https://git.rootiest.dev/rootiest/twin.git) $twin
+for dir in $twin $up $twin
+    pushd $dir >/dev/null
+    agents-vault --silent
+    check "shared directory: exits 0" 0 $status
+    popd >/dev/null
+    check "shared directory: entry not moved" real (cat $uentry2/claude/memory/MEMORY.md)
+    check "shared directory: link not moved" (path resolve $uentry2/claude/memory) (path resolve $unew/memory)
+end
+agents-vault --restore --silent
+check "shared directory: --restore keeps the link" (path resolve $uentry2/claude/memory) (path resolve $unew/memory)
+
+set -e __fish_agent_vault_dir
+set -e __fish_agent_vault_claude_root
+
+#   ─────────────── memory on both sides is never dropped ─────────────────
+echo ""
+echo "== agents-vault (live and vault memory differ) =="
+
+set -l kroot (mktemp -d)
+set -ga TMPDIRS $kroot
+set -l kc $kroot/projects
+set -g __fish_agent_vault_dir $kroot/agent-vault
+set -g __fish_agent_vault_claude_root $kc
+set -l kp (new_repo https://git.rootiest.dev/rootiest/both.git)
+set -l kmem $kc/(_agents_vault_claude_dir $kp)/memory
+set -l kentry $kroot/agent-vault/projects/git.rootiest.dev-rootiest-both
+mkdir -p $kmem $kentry/claude/memory
+echo banked >$kentry/claude/memory/MEMORY.md
+echo fresh >$kmem/MEMORY.md
+
+set -l kerr $kroot/err
+pushd $kp >/dev/null
+agents-vault --silent 2>$kerr
+set -l krc $status
+popd >/dev/null
+check "both sides: exits 0" 0 "$krc"
+check "both sides: vault text kept" banked (cat $kentry/claude/memory/MEMORY.md)
+check "both sides: live text kept" fresh (cat $kentry/claude/memory/MEMORY.copy-*.md)
+check "both sides: reachable from the live path" 2 (count $kmem/*.md)
+check "both sides: warns even with --silent" true (string match -q '*Kept both versions of MEMORY.md*' -- (cat $kerr); and echo true; or echo false)
+check "both sides: committed" "" (git -C $kroot/agent-vault status --porcelain | string collect)
+pushd $kp >/dev/null
+set -l kagain (agents-vault 2>&1)
+popd >/dev/null
+check "both sides: second run is silent" "" "$kagain"
+
+# The global memory directory goes through the same path.
+set -l khome $__fish_agent_vault_claude_home
+set -g __fish_agent_vault_claude_home $kroot/claude
+mkdir -p $kroot/claude/memory $kroot/agent-vault/global/claude/memory
+echo gbanked >$kroot/agent-vault/global/claude/memory/g.md
+echo gfresh >$kroot/claude/memory/g.md
+pushd $kp >/dev/null
+agents-vault --silent 2>$kerr
+popd >/dev/null
+check "global memory: both versions kept" "gbanked gfresh" (cat $kroot/claude/memory/g.md $kroot/claude/memory/g.copy-*.md | string join ' ')
+check "global memory: warns" true (string match -q '*Kept both versions of g.md*' -- (cat $kerr); and echo true; or echo false)
+set -g __fish_agent_vault_claude_home $khome
+
+# A slug change onto an entry with no memory but devlogs of its own: both
+# versions of a devlog survive the fold, and a fold that fails keeps the
+# set-aside entry, also through a later migration.
+for mode in ok fail
+    set -l mig (new_repo)
+    set -l migmem $kc/(_agents_vault_claude_dir $mig)/memory
+    mkdir -p $migmem $mig/AGENTS/devlogs
+    echo note >$migmem/n.md
+    echo mine >$mig/AGENTS/devlogs/log.md
+    pushd $mig >/dev/null
+    agents-vault --silent
+    popd >/dev/null
+    set -l dst $kroot/agent-vault/projects/git.rootiest.dev-rootiest-fold$mode
+    mkdir -p $dst/agents/devlogs
+    echo theirs >$dst/agents/devlogs/log.md
+    git -C $mig remote add origin https://git.rootiest.dev/rootiest/fold$mode.git
+    set -l foldpath $PATH
+    test $mode = fail; and set PATH (failing_shim cp migrate-stash) $PATH
+    pushd $mig >/dev/null
+    agents-vault --silent 2>$kerr
+    set -l foldrc $status
+    popd >/dev/null
+    set PATH $foldpath
+    check "fold $mode: exits 0" 0 "$foldrc"
+    check "fold $mode: memory migrated" note (cat $dst/claude/memory/n.md)
+    check "fold $mode: own devlog kept" mine (cat $dst/agents/devlogs/log.md)
+    set -l stashes $kroot/agent-vault/.git/agents-vault-migrate-stash/*
+    if test $mode = ok
+        check "fold ok: other devlog saved beside it" theirs "$(cat $dst/agents/devlogs/log.copy-*.md)"
+        check "fold ok: no stash left" 0 (count $stashes)
+    else
+        check "fold fail: stash kept" theirs "$(cat $stashes/agents/devlogs/log.md)"
+        check "fold fail: says where" true (string match -q "*kept at $stashes*" -- (cat $kerr); and echo true; or echo false)
+        # Migrate once more; the kept stash must survive it.
+        mkdir -p $kroot/agent-vault/projects/git.rootiest.dev-rootiest-again
+        echo o >$kroot/agent-vault/projects/git.rootiest.dev-rootiest-again/origin
+        git -C $mig remote set-url origin https://git.rootiest.dev/rootiest/again.git
+        pushd $mig >/dev/null
+        agents-vault --silent
+        popd >/dev/null
+        check "fold fail: stash survives the next migration" theirs "$(cat $stashes/agents/devlogs/log.md)"
+    end
+end
 
 set -e __fish_agent_vault_dir
 set -e __fish_agent_vault_claude_root
@@ -464,7 +850,7 @@ set -g __fish_agent_vault_claude_root $croot2
 
 # Start with no remote, so the project is keyed local-*.
 set -l mp (new_repo)
-set -l mmangled (string replace -a '/' '-' -- $mp | string replace -a '.' '-')
+set -l mmangled (_agents_vault_claude_dir $mp)
 mkdir -p $croot2/$mmangled/memory
 echo precious >$croot2/$mmangled/memory/keep.md
 
@@ -489,7 +875,7 @@ check "rename recorded in origin" true (grep -q "$local_slug" $vroot2/agent-vaul
 
 # Ambiguous migration: both entries hold content. Nothing may move.
 set -l amb (new_repo)
-set -l amangled (string replace -a '/' '-' -- $amb | string replace -a '.' '-')
+set -l amangled (_agents_vault_claude_dir $amb)
 mkdir -p $croot2/$amangled/memory
 echo old >$croot2/$amangled/memory/x.md
 pushd $amb >/dev/null
@@ -512,7 +898,7 @@ check "ambiguous leaves new entry" new (cat $vroot2/agent-vault/projects/git.roo
 # present but empty -- neither absent (handled above) nor holding content
 # (the ambiguous case above). Migration must still proceed.
 set -l emp (new_repo)
-set -l emangled (string replace -a '/' '-' -- $emp | string replace -a '.' '-')
+set -l emangled (_agents_vault_claude_dir $emp)
 mkdir -p $croot2/$emangled/memory
 echo precious2 >$croot2/$emangled/memory/keep.md
 pushd $emp >/dev/null
@@ -550,7 +936,7 @@ check "empty-current kept the destination provenance" true (grep -q othermachine
 # exists and is empty. Only a hand-built vault looks like this, but the
 # guard has to cover it too.
 set -l em2 (new_repo)
-set -l em2mangled (string replace -a '/' '-' -- $em2 | string replace -a '.' '-')
+set -l em2mangled (_agents_vault_claude_dir $em2)
 mkdir -p $croot2/$em2mangled/memory
 echo precious3 >$croot2/$em2mangled/memory/keep.md
 pushd $em2 >/dev/null
@@ -573,7 +959,7 @@ check "empty-memory-dir memory reachable live" precious3 (cat $croot2/$em2mangle
 # Remote-URL-rewrite transition: origin changes from one forge URL to
 # another (distinct from adding a remote where none existed).
 set -l rw (new_repo https://git.rootiest.dev/rootiest/rewrite-old.git)
-set -l rwmangled (string replace -a '/' '-' -- $rw | string replace -a '.' '-')
+set -l rwmangled (_agents_vault_claude_dir $rw)
 mkdir -p $croot2/$rwmangled/memory
 echo rewrite-precious >$croot2/$rwmangled/memory/keep.md
 pushd $rw >/dev/null
@@ -592,7 +978,7 @@ check "rewrite: old entry removed" false (test -d $vroot2/agent-vault/projects/$
 
 # Remote-removal transition: origin removed, slug reverts to local-*.
 set -l rmv (new_repo https://git.rootiest.dev/rootiest/removeme.git)
-set -l rmvmangled (string replace -a '/' '-' -- $rmv | string replace -a '.' '-')
+set -l rmvmangled (_agents_vault_claude_dir $rmv)
 mkdir -p $croot2/$rmvmangled/memory
 echo removal-precious >$croot2/$rmvmangled/memory/keep.md
 pushd $rmv >/dev/null
@@ -625,7 +1011,7 @@ git -C "$dp" config user.name t
 git -C "$dp" config commit.gpgsign false
 git -C "$dp" config core.hooksPath /dev/null
 
-set -l dmangled (string replace -a '/' '-' -- $dp | string replace -a '.' '-')
+set -l dmangled (_agents_vault_claude_dir $dp)
 mkdir -p $croot2/$dmangled/memory
 echo dirty-precious >$croot2/$dmangled/memory/keep.md
 
@@ -668,7 +1054,7 @@ git -C "$rp" config user.name t
 git -C "$rp" config commit.gpgsign false
 git -C "$rp" config core.hooksPath /dev/null
 
-set -l rmangled (string replace -a '/' '-' -- $rp | string replace -a '.' '-')
+set -l rmangled (_agents_vault_claude_dir $rp)
 mkdir -p $croot2/$rmangled/memory
 echo banked >$croot2/$rmangled/memory/old.md
 
@@ -725,7 +1111,7 @@ set -g __fish_agent_vault_claude_root $cl_croot
 # nothing else.
 set -l cl_full (new_repo https://git.rootiest.dev/rootiest/clone-full.git)
 set -l cl_full_slug git.rootiest.dev-rootiest-clone-full
-set -l cl_full_mangled (string replace -a '/' '-' -- $cl_full | string replace -a '.' '-')
+set -l cl_full_mangled (_agents_vault_claude_dir $cl_full)
 mkdir -p $cl_croot/$cl_full_mangled/memory
 echo cloned-memory >$cl_croot/$cl_full_mangled/memory/keep.md
 pushd $cl_full >/dev/null
@@ -757,7 +1143,7 @@ set -g __fish_agent_vault_dir $cl_new/agent-vault
 set -g __fish_agent_vault_claude_root $cl_croot2
 
 set -l cl_proj (new_repo https://git.rootiest.dev/rootiest/clone-full.git)
-set -l cl_proj_mangled (string replace -a '/' '-' -- $cl_proj | string replace -a '.' '-')
+set -l cl_proj_mangled (_agents_vault_claude_dir $cl_proj)
 pushd $cl_proj >/dev/null
 set -l cl_rc (agents-vault --silent 2>/dev/null; echo $status)
 popd >/dev/null
@@ -773,7 +1159,7 @@ check "clone: memory is reachable through the live link" cloned-memory (cat $cl_
 #  pin the live link to that, and return 0 -- stranding the real memory
 #  one level below where --status and --restore ever look.
 set -l cl_mig (new_repo)
-set -l cl_mig_mangled (string replace -a '/' '-' -- $cl_mig | string replace -a '.' '-')
+set -l cl_mig_mangled (_agents_vault_claude_dir $cl_mig)
 mkdir -p $cl_croot2/$cl_mig_mangled/memory
 echo clone-precious >$cl_croot2/$cl_mig_mangled/memory/keep.md
 pushd $cl_mig >/dev/null
@@ -1026,7 +1412,7 @@ echo not-a-directory >$chome8/memory
 # ... while this project has perfectly good memory waiting to be backed up.
 set -l fp (new_repo https://git.rootiest.dev/rootiest/globalfail.git)
 set -l fslug git.rootiest.dev-rootiest-globalfail
-set -l fmangled (string replace -a '/' '-' -- $fp | string replace -a '.' '-')
+set -l fmangled (_agents_vault_claude_dir $fp)
 mkdir -p $croot8/$fmangled/memory
 echo project-memory >$croot8/$fmangled/memory/p.md
 
@@ -1090,7 +1476,7 @@ check "status without a vault says so" true (string match -q '*no vault*' -- (ca
 check "status without a vault scaffolds nothing" false (test -e $vroot9/agent-vault; and echo true; or echo false)
 
 set -l sp (new_repo https://git.rootiest.dev/rootiest/statusrepo.git)
-set -l smangled (string replace -a '/' '-' -- $sp | string replace -a '.' '-')
+set -l smangled (_agents_vault_claude_dir $sp)
 mkdir -p $croot9/$smangled/memory
 echo m >$croot9/$smangled/memory/m.md
 pushd $sp >/dev/null
@@ -1146,7 +1532,7 @@ check "failing --remote left the old remote in place" https://git.rootiest.dev/r
 
 # --adopt renames the current project's entry.
 set -l ap (new_repo)
-set -l amang (string replace -a '/' '-' -- $ap | string replace -a '.' '-')
+set -l amang (_agents_vault_claude_dir $ap)
 mkdir -p $croot9/$amang/memory
 echo adopted >$croot9/$amang/memory/a.md
 pushd $ap >/dev/null
@@ -1164,7 +1550,7 @@ check "adopt recorded the rebind" true (string match -q "*$aslug*my-chosen-slug*
 # formula itself emits is accepted, plus a by-name refusal of the two
 # traversal names that need no slash.
 set -l bp (new_repo)
-set -l bmang (string replace -a '/' '-' -- $bp | string replace -a '.' '-')
+set -l bmang (_agents_vault_claude_dir $bp)
 mkdir -p $croot9/$bmang/memory
 echo bad >$croot9/$bmang/memory/b.md
 pushd $bp >/dev/null
@@ -1205,7 +1591,7 @@ check "leading-dot slug repinned the link" (path resolve $vroot9/agent-vault/pro
 # parent directory read-only, which stops ensure_symlink repinning it.
 set -l tp (new_repo https://git.rootiest.dev/rootiest/atomic.git)
 set -l tslug git.rootiest.dev-rootiest-atomic
-set -l tmang (string replace -a '/' '-' -- $tp | string replace -a '.' '-')
+set -l tmang (_agents_vault_claude_dir $tp)
 mkdir -p $croot9/$tmang/memory
 echo atomic-precious >$croot9/$tmang/memory/keep.md
 pushd $tp >/dev/null
@@ -1261,7 +1647,7 @@ check "atomic adopt: retry moved the memory" atomic-precious (cat $vroot9/agent-
 # as it was.
 set -l sa (new_repo https://git.rootiest.dev/rootiest/stash-src.git)
 set -l saslug git.rootiest.dev-rootiest-stash-src
-set -l samang (string replace -a '/' '-' -- $sa | string replace -a '.' '-')
+set -l samang (_agents_vault_claude_dir $sa)
 mkdir -p $croot9/$samang/memory
 echo stash-precious >$croot9/$samang/memory/keep.md
 pushd $sa >/dev/null
@@ -1304,7 +1690,7 @@ check "stash adopt: vault clean afterwards" "" (git -C $vroot9/agent-vault statu
 # not -- and a hand commit in that window records it.
 set -l sf (new_repo https://git.rootiest.dev/rootiest/stash-fail.git)
 set -l sfslug git.rootiest.dev-rootiest-stash-fail
-set -l sfmang (string replace -a '/' '-' -- $sf | string replace -a '.' '-')
+set -l sfmang (_agents_vault_claude_dir $sf)
 mkdir -p $croot9/$sfmang/memory
 echo stashfail-precious >$croot9/$sfmang/memory/keep.md
 pushd $sf >/dev/null
@@ -1366,7 +1752,7 @@ check "stash adopt rollback: ordinary run kept the memory reachable" stashfail-p
 # drop it with the suite still green.
 set -l ff (new_repo https://git.rootiest.dev/rootiest/fwd-fail.git)
 set -l ffslug git.rootiest.dev-rootiest-fwd-fail
-set -l ffmang (string replace -a '/' '-' -- $ff | string replace -a '.' '-')
+set -l ffmang (_agents_vault_claude_dir $ff)
 mkdir -p $croot9/$ffmang/memory
 echo fwdfail-precious >$croot9/$ffmang/memory/keep.md
 pushd $ff >/dev/null
@@ -1440,7 +1826,7 @@ set -g __fish_agent_vault_claude_home $chome10
 set -g __fish_agent_vault_agy_root $agy10
 
 set -l rp (new_repo https://git.rootiest.dev/rootiest/restoreme.git)
-set -l rmang (string replace -a '/' '-' -- $rp | string replace -a '.' '-')
+set -l rmang (_agents_vault_claude_dir $rp)
 mkdir -p $croot10/$rmang/memory
 echo restore-precious >$croot10/$rmang/memory/keep.md
 pushd $rp >/dev/null
@@ -1474,7 +1860,7 @@ check "restore: reports the unplaceable entry" true (string match -q '*ghost-ent
 # instead of globbing -- otherwise --status under-reports the entry and
 # --restore leaves that project unlinked, both without saying a word.
 set -l dotp (new_repo https://git.rootiest.dev/rootiest/dotted.git)
-set -l dotmang (string replace -a '/' '-' -- $dotp | string replace -a '.' '-')
+set -l dotmang (_agents_vault_claude_dir $dotp)
 mkdir -p $vroot10/agent-vault/projects/.dot-entry/claude/memory
 echo dot-precious >$vroot10/agent-vault/projects/.dot-entry/claude/memory/keep.md
 printf 'remote: (none)\npath:   %s\nhost:   t\n' $dotp >$vroot10/agent-vault/projects/.dot-entry/origin
@@ -1529,7 +1915,7 @@ set -g __fish_agent_vault_agy_root $agy11
 
 set -l pp (new_repo https://git.rootiest.dev/rootiest/pushme.git)
 set -l pslug git.rootiest.dev-rootiest-pushme
-set -l pmang (string replace -a '/' '-' -- $pp | string replace -a '.' '-')
+set -l pmang (_agents_vault_claude_dir $pp)
 mkdir -p $croot11/$pmang/memory
 echo pushed >$croot11/$pmang/memory/p.md
 
@@ -1667,7 +2053,7 @@ printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>%s\nexit 255\n' $usessh_log >$usessh
 chmod +x $sbin/ssh $usessh
 
 set -l sp14 (new_repo https://git.rootiest.dev/rootiest/sshcmd.git)
-set -l smang14 (string replace -a '/' '-' -- $sp14 | string replace -a '.' '-')
+set -l smang14 (_agents_vault_claude_dir $sp14)
 mkdir -p $croot14/$smang14/memory
 echo s1 >$croot14/$smang14/memory/s1.md
 pushd $sp14 >/dev/null
@@ -1757,7 +2143,7 @@ set -g __fish_agent_vault_agy_root $agy15
 
 set -l tp15 (new_repo https://git.rootiest.dev/rootiest/notimeout.git)
 set -l tslug15 git.rootiest.dev-rootiest-notimeout
-set -l tmang15 (string replace -a '/' '-' -- $tp15 | string replace -a '.' '-')
+set -l tmang15 (_agents_vault_claude_dir $tp15)
 mkdir -p $croot15/$tmang15/memory
 echo t1 >$croot15/$tmang15/memory/t1.md
 pushd $tp15 >/dev/null
@@ -1842,7 +2228,7 @@ set -g __fish_agent_vault_claude_home $chome13
 set -g __fish_agent_vault_agy_root $agy13
 
 set -l hp13 (new_repo https://git.rootiest.dev/rootiest/hookfail.git)
-set -l hmang13 (string replace -a '/' '-' -- $hp13 | string replace -a '.' '-')
+set -l hmang13 (_agents_vault_claude_dir $hp13)
 mkdir -p $croot13/$hmang13/memory
 echo hook-precious >$croot13/$hmang13/memory/keep.md
 pushd $hp13 >/dev/null
@@ -1897,7 +2283,7 @@ git init -q --bare $bare14
 
 set -l cp14 (new_repo https://git.rootiest.dev/rootiest/conflict.git)
 set -l cslug14 git.rootiest.dev-rootiest-conflict
-set -l cmang14 (string replace -a '/' '-' -- $cp14 | string replace -a '.' '-')
+set -l cmang14 (_agents_vault_claude_dir $cp14)
 mkdir -p $croot14/$cmang14/memory
 echo base >$croot14/$cmang14/memory/keep.md
 pushd $cp14 >/dev/null
@@ -2306,7 +2692,7 @@ set -l bgvault $bgv/agent-vault
 
 set -l bgp (new_repo https://git.rootiest.dev/rootiest/bgpush.git)
 set -l bgslug git.rootiest.dev-rootiest-bgpush
-set -l bgmang (string replace -a '/' '-' -- $bgp | string replace -a '.' '-')
+set -l bgmang (_agents_vault_claude_dir $bgp)
 mkdir -p $bgc/$bgmang/memory
 echo one >$bgc/$bgmang/memory/one.md
 

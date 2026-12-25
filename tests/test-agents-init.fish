@@ -243,6 +243,297 @@ check "containment: ordinary subdir still discovered" own-docs (cat $e4/AGENTS/v
 check "containment: ordinary subdir linked" ../AGENTS/vendor/AGENTS.md (readlink $e4/vendor/AGENTS.md)
 
 echo ""
+echo "== agents-init: symlinks the project tracks =="
+
+# CLAUDE.md -> AGENTS.md, at the root and below it, public mode (the default).
+set -l t1 (new_repo)
+mkdir -p $t1/sub
+echo team-rules >$t1/AGENTS.md
+echo sub-rules >$t1/sub/AGENTS.md
+ln -s AGENTS.md $t1/CLAUDE.md
+ln -s AGENTS.md $t1/sub/CLAUDE.md
+git -C $t1 add -A
+git -C $t1 commit -qm init
+pushd $t1 >/dev/null
+for run in first second
+    agents-init --quiet >/dev/null 2>&1
+    check "tracked links, public, $run run: exits 0" 0 $status
+    check "tracked links, public, $run run: nothing tracked changed" "" (git diff --name-status HEAD | string collect)
+end
+popd >/dev/null
+
+# AGENTS.md -> docs/agents.md, private mode, with and without a .gitignore.
+for gi in "" "*.log"
+    set -l t2 (new_repo)
+    mkdir -p $t2/docs
+    echo team-rules >$t2/docs/agents.md
+    ln -s docs/agents.md $t2/AGENTS.md
+    ln -s docs/agents.md $t2/CLAUDE.md
+    test -n "$gi"; and echo $gi >$t2/.gitignore
+    git -C $t2 add -A
+    git -C $t2 commit -qm init
+    pushd $t2 >/dev/null
+    for run in first second
+        agents-init --private --quiet >/dev/null 2>&1
+        check "tracked link, private, $run run: exits 0" 0 $status
+        check "tracked link, private, $run run: AGENTS.md still points home" docs/agents.md (readlink AGENTS.md)
+        check "tracked link, private, $run run: CLAUDE.md still points home" docs/agents.md (readlink CLAUDE.md)
+    end
+    set -l terr (_agents_init_sync_instructions $t2 $t2/AGENTS . 2>&1 >/dev/null | string collect)
+    check "tracked link, private: says so" true (string match -q '*AGENTS.md is a symlink tracked by git*' -- "$terr"; and echo true; or echo false)
+    check "tracked link, private: only .gitignore changed" "" (git diff --name-only HEAD | string match -v .gitignore | string collect)
+    # Migrating to public mode later leaves the link alone as well.
+    echo private-rules >AGENTS/AGENTS.md
+    agents-init --public --silent >/dev/null 2>&1
+    check "tracked link, migrated: still points home" docs/agents.md (readlink AGENTS.md)
+    check "tracked link, migrated: its target is untouched" team-rules (cat docs/agents.md)
+    popd >/dev/null
+end
+
+# Private mode with only CLAUDE.md as a tracked link: it stays, and AGENTS.md
+# is wired as usual.
+set -l t3 (new_repo)
+ln -s AGENTS.md $t3/CLAUDE.md
+printf '%s\n' AGENTS/ AGENTS.md >$t3/.gitignore
+git -C $t3 add -A
+git -C $t3 commit -qm init
+mkdir -p $t3/AGENTS
+echo private-rules >$t3/AGENTS/AGENTS.md
+pushd $t3 >/dev/null
+agents-init --silent 2>/dev/null
+popd >/dev/null
+check "tracked CLAUDE.md link, private: kept" AGENTS.md (readlink $t3/CLAUDE.md)
+check "tracked CLAUDE.md link, private: leads to the rules" private-rules (cat $t3/CLAUDE.md)
+check "tracked CLAUDE.md link, private: nothing tracked changed" "" (git -C $t3 diff --name-status HEAD | string collect)
+
+echo ""
+echo "== agents-init: linked worktrees =="
+
+function tree_state --argument-names d
+    git -C $d status --porcelain | string collect
+    git -C $d rev-parse HEAD
+    cat $d/.gitignore
+end
+
+for mode in private public
+    set -l base (mktemp -d)
+    set -ga TMPDIRS $base
+    set -l main $base/main
+    command mv (new_repo) $main
+    mkdir -p $main/sub $main/"odd [dir]"
+    touch $main/sub/code $main/"odd [dir]"/code
+    pushd $main >/dev/null
+    agents-init --$mode --silent
+    set -l file AGENTS.md
+    test $mode = public; and set file AGENTS.local.md
+    for d in . sub "odd [dir]"
+        mkdir -p AGENTS/$d
+        echo "rules for $d" >AGENTS/$d/$file
+    end
+    # Only in the main worktree: git does not track an empty directory.
+    mkdir -p gone AGENTS/gone
+    echo gone >AGENTS/gone/$file
+    agents-init --silent
+    check "worktree, $mode: main worktree scaffolded" 0 $status
+    git add -A
+    git commit -qm scaffold
+    popd >/dev/null
+    set -l wt $base/wt
+    git -C $main worktree add -q $wt -b topic
+    set -l before (tree_state $wt | string collect)
+    set -l head (git -C $main/AGENTS rev-parse HEAD)
+
+    pushd $wt >/dev/null
+    set -l out (agents-init --quiet | string collect)
+    check "worktree, $mode: exits 0" 0 $pipestatus[1]
+    popd >/dev/null
+    check "worktree, $mode: one summary line" true (string match -q '*Linked this worktree*' -- "$out"; and echo true; or echo false)
+    check "worktree, $mode: AGENTS/ is the main one" (path resolve $main/AGENTS) (path resolve $wt/AGENTS)
+    for d in . sub "odd [dir]"
+        check "worktree, $mode: rules for $d" "rules for $d" (cat $wt/$d/$file)
+    end
+    check "worktree, $mode: nothing for a missing directory" false (test -e $wt/gone; and echo true; or echo false)
+    check "worktree, $mode: git status, HEAD and .gitignore unchanged" "$before" (tree_state $wt | string collect)
+    check "worktree, $mode: main worktree clean" "" (git -C $main status --porcelain | string collect)
+    check "worktree, $mode: AGENTS/ has no new commit" $head (git -C $main/AGENTS rev-parse HEAD)
+    check "worktree, $mode: AGENTS/ mode unchanged" $mode (cat $main/AGENTS/.mode)
+
+    pushd $wt >/dev/null
+    set -l exclude (git rev-parse --path-format=absolute --git-path info/exclude)
+    set -l exclude_before (string collect <$exclude)
+    set out (agents-init 2>&1 | string collect)
+    check "worktree, $mode: second run exits 0" 0 $pipestatus[1]
+    check "worktree, $mode: second run is silent" "" "$out"
+    check "worktree, $mode: second run leaves info/exclude alone" "$exclude_before" (string collect <$exclude)
+
+    # The mode is changed, and the sub-repo pulled, in the main worktree.
+    set -l other --public
+    test $mode = public; and set other --private
+    for flag in $other --pull
+        agents-init $flag --silent 2>/dev/null
+        check "worktree, $mode: $flag is refused" 1 $status
+    end
+    check "worktree, $mode: mode still unchanged" $mode (cat $main/AGENTS/.mode)
+
+    # A lost link comes back; a file somebody put there is left alone.
+    command rm -f $file sub/$file
+    echo own >sub/$file
+    agents-init --silent
+    check "worktree, $mode: lost link restored" "rules for ." (cat $file)
+    check "worktree, $mode: own file kept" own (cat sub/$file)
+    popd >/dev/null
+
+    # Removing the worktree works without --force and leaves AGENTS/ alone.
+    git -C $main worktree remove $wt 2>/dev/null
+    check "worktree, $mode: can be removed" 0 $status
+    check "worktree, $mode: AGENTS/ survives the removal" "rules for sub" (cat $main/AGENTS/sub/$file)
+end
+
+# A branch from before the project was scaffolded ignores none of the links.
+set -l base (mktemp -d)
+set -ga TMPDIRS $base
+command mv (new_repo) $base/main
+pushd $base/main >/dev/null
+echo code >code
+git add -A
+git commit -qm init
+git branch old
+agents-init --private --silent
+echo "private rules" >AGENTS/AGENTS.md
+printf no-newline >.git/info/exclude
+git worktree add -q $base/wt old
+popd >/dev/null
+pushd $base/wt >/dev/null
+agents-init --silent
+check "unscaffolded branch: rules reachable" "private rules" (cat AGENTS.md)
+check "unscaffolded branch: git status clean" "" (git status --porcelain | string collect)
+check "unscaffolded branch: no .gitignore written" false (test -e .gitignore; and echo true; or echo false)
+check "unscaffolded branch: existing exclude line intact" no-newline (head -n1 $base/main/.git/info/exclude)
+popd >/dev/null
+
+# The main worktree moved: the dangling link is replaced.
+command mv $base/main $base/moved
+git -C $base/moved worktree repair $base/wt >/dev/null 2>&1
+pushd $base/wt >/dev/null
+agents-init --silent
+check "moved main worktree: link follows" (path resolve $base/moved/AGENTS) (path resolve AGENTS)
+popd >/dev/null
+
+# Another launch makes the link first: no second one inside AGENTS/.
+command rm -f $base/wt/AGENTS $base/wt/AGENTS.md
+set -l shim (mktemp -d)
+set -ga TMPDIRS $shim
+set -l real_ln (command -s ln)
+printf '%s\n' '#!/bin/sh' "$real_ln \"\$@\"" "exec $real_ln \"\$@\"" >$shim/ln
+chmod +x $shim/ln
+set -l old_path $PATH
+set PATH $shim $PATH
+pushd $base/wt >/dev/null
+agents-init --silent 2>/dev/null
+check "link made meanwhile: exits 0" 0 $status
+popd >/dev/null
+set PATH $old_path
+check "link made meanwhile: rules reachable" "private rules" (cat $base/wt/AGENTS.md)
+check "link made meanwhile: nothing added to AGENTS/" "" (find $base/moved/AGENTS -name .git -prune -o -type l -print | string collect)
+
+# An AGENTS/ directory the worktree already has is kept and used.
+command mv $base/moved $base/main
+git -C $base/main worktree repair $base/wt >/dev/null 2>&1
+command rm -f $base/wt/AGENTS $base/wt/AGENTS.md
+mkdir -p $base/wt/AGENTS
+git -C $base/wt/AGENTS init -q
+echo "notes from here" >$base/wt/AGENTS/AGENTS.md
+pushd $base/wt >/dev/null
+agents-init --silent 2>/dev/null
+popd >/dev/null
+check "own AGENTS/: kept" "notes from here" (test -L $base/wt/AGENTS; or cat $base/wt/AGENTS/AGENTS.md)
+check "own AGENTS/: main one untouched" "private rules" (cat $base/main/AGENTS/AGENTS.md)
+
+# A failure in the middle (the exclude file cannot be written) makes no link
+# git would offer to commit, and the next run completes.
+command rm -rf $base/wt/AGENTS $base/wt/AGENTS.md
+git -C $base/wt checkout -q -- . 2>/dev/null
+command rm -f $base/wt/.gitignore $base/main/.git/info/exclude
+mkdir -p $base/main/.git/info/exclude
+pushd $base/wt >/dev/null
+agents-init --silent 2>/dev/null
+check "exclude not writable: exits 1" 1 $status
+check "exclude not writable: no link" false (test -L AGENTS; and echo true; or echo false)
+command rmdir $base/main/.git/info/exclude
+agents-init --silent
+check "exclude writable again: exits 0" 0 $status
+check "exclude writable again: rules reachable" "private rules" (cat AGENTS.md)
+popd >/dev/null
+
+# The main worktree is not scaffolded: nothing to share, so as before.
+set -l base (mktemp -d)
+set -ga TMPDIRS $base
+command mv (new_repo) $base/main
+git -C $base/main commit -q --allow-empty -m init
+git -C $base/main worktree add -q $base/wt -b topic
+pushd $base/wt >/dev/null
+agents-init --silent
+popd >/dev/null
+check "unscaffolded project: worktree gets its own AGENTS/" public (cat $base/wt/AGENTS/.mode)
+
+functions -e tree_state
+
+echo ""
+echo "== agents-init: clone of a private project =="
+
+set -l base (mktemp -d)
+set -ga TMPDIRS $base
+command mv (new_repo) $base/main
+pushd $base/main >/dev/null
+agents-init --private --silent
+git add -A
+git commit -qm scaffold
+popd >/dev/null
+git clone -q $base/main $base/clone
+set -l err $base/err
+pushd $base/clone >/dev/null
+agents-init --quiet >/dev/null 2>$err
+check "private clone: exits 0" 0 $status
+check "private clone: private mode" private (cat AGENTS/.mode)
+check "private clone: AGENTS.md is a link into AGENTS/" AGENTS/AGENTS.md (readlink AGENTS.md)
+check "private clone: nothing tracked changed" "" (git status --porcelain | string collect)
+check "private clone: says the instructions are missing" true (string match -q '*does not have them*' -- (cat $err); and echo true; or echo false)
+agents-init --quiet >/dev/null 2>$err
+check "private clone: warns only once" "" (cat $err | string collect)
+popd >/dev/null
+
+# The same line written by hand says nothing about the mode.
+set -l r (new_repo)
+echo AGENTS.md >$r/.gitignore
+pushd $r >/dev/null
+agents-init --silent 2>/dev/null
+popd >/dev/null
+check "own AGENTS.md ignore line: still public" public (cat $r/AGENTS/.mode)
+
+echo ""
+echo "== _agents_init_main_worktree =="
+
+set -l base (mktemp -d)
+set -ga TMPDIRS $base
+command mv (new_repo) $base/main
+git -C $base/main commit -q --allow-empty -m init
+git -C $base/main worktree add -q $base/wt -b topic
+check "linked worktree: prints the main one" (path resolve $base/main) (path resolve (_agents_init_main_worktree $base/wt))
+_agents_init_main_worktree $base/main
+check "main worktree: status 1" 1 $status
+git -C $base/main -c protocol.file.allow=always submodule add -q $base/main nested >/dev/null 2>&1
+check "fixture: submodule has a .git file" true (test -f $base/main/nested/.git; and echo true; or echo false)
+_agents_init_main_worktree $base/main/nested
+check "submodule: status 1" 1 $status
+_agents_init_main_worktree $base
+check "not a repository: status 1" 1 $status
+
+echo ""
+echo "== _agents_init_link_worktree: refusals =="
+_agents_init_link_worktree $base/wt $base/main/AGENTS
+check "no AGENTS/ to link to: status 1" 1 $status
+
+echo ""
 echo "== agents-init: non-git root syncs only itself =="
 
 set -l n1 (mktemp -d)

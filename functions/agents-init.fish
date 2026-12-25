@@ -5,7 +5,7 @@
 #   12-ai-and-developer-tools
 #
 # DEPENDENCIES
-#   _agents_init_find, _agents_init_sync_instructions, _agents_init_sync_public, _agents_init_migrate_public, _agents_repo_install_tools, _agents_repo_sync, _agents_init_ensure_gitignore, _agents_init_prune_gitignore, _agents_init_pull
+#   _agents_init_main_worktree, _agents_init_link_worktree, _agents_init_find, _agents_init_sync_instructions, _agents_init_sync_public, _agents_init_migrate_public, _agents_repo_install_tools, _agents_repo_sync, _agents_init_ensure_gitignore, _agents_init_prune_gitignore, _agents_init_pull
 #
 # CLASSIFICATION
 #   self-limiting(rm,mkdir,grep), bypasses-shadow(mv), manual-section(17-agent-tooling)
@@ -28,7 +28,10 @@
 #   A real instruction file that the project deliberately tracks -- in
 #   git's index, in a project whose .gitignore is non-empty -- is left
 #   exactly where it is, with a warning, rather than moved into AGENTS/ and
-#   replaced by a symlink. See _agents_init_path_is_protected.
+#   replaced by a symlink. See _agents_init_path_is_protected. A tracked
+#   symlink that does not point into AGENTS/ (CLAUDE.md -> AGENTS.md, say) is
+#   the project's own too, and is neither removed nor repointed. See
+#   _agents_init_link_is_protected.
 #
 #   Scaffolding runs only inside a git repository, or in a directory that
 #   already has an AGENTS.md, CLAUDE.md, or AGENTS/. Elsewhere it is a
@@ -44,6 +47,14 @@
 #   clears the repository-local key: if the key is still in effect from
 #   another scope (global, system, include), it names that origin on stderr,
 #   exits 1 and does not scaffold.
+#
+#   A linked git worktree (git worktree add) uses the AGENTS/ of the main
+#   worktree: AGENTS/ and the private instruction files become links to it,
+#   kept out of git status, and nothing else is changed or committed. Edits
+#   made through them are committed by the next run in the main worktree.
+#   This needs a main worktree that is scaffolded, and does not touch an
+#   AGENTS/ directory the linked one already has. See
+#   _agents_init_link_worktree.
 #
 #   Two modes, recorded in AGENTS/.mode. In both, each real file lives in
 #   the repository whose visibility matches it, and the other side holds a
@@ -67,6 +78,9 @@
 #   Nothing is committed in the project; review and commit it yourself.
 #   --private on a public project is refused: what was published is already
 #   in history. Wrapper launches pass no mode flag and never change modes.
+#   A checkout without AGENTS/ whose .gitignore block from agents-init lists
+#   AGENTS.md is a clone of a private project: it is scaffolded in private
+#   mode, with a warning that the instructions themselves are missing.
 #
 #   File layout after setup (private mode):
 #     AGENTS/AGENTS.md          canonical root agent spec (real file)
@@ -151,7 +165,8 @@
 #   1  Fatal error (git init failed, move failed, the AGENTS/ commit was
 #      rejected, or an unresolved rebase blocked it), --enable refused
 #      because .agents-disabled exists, a migration precondition failed,
-#      or --private given for a public project; also --enable when
+#      or --private given for a public project, or --pull or a mode change
+#      asked for in a linked worktree; also --enable when
 #      unsetting the git key failed or the key is still
 #      in effect from another scope (global/system), which is reported on
 #      stderr with its origin
@@ -282,10 +297,60 @@ function agents-init --description 'scaffold AGENTS/ sub-repo with agent spec fi
         echo "$c_err""Error: --public and --private are mutually exclusive$c_reset" >&2
         return 2
     end
+
+    #   ────────────────────────── Linked worktree ──────────────────────────
+    # AGENTS/ is git-ignored, so a new worktree of a scaffolded project has
+    # none and would pass for a new project. It uses the main one's instead.
+    # An AGENTS/ directory of its own (from an earlier version, or tracked by
+    # the project) may hold work, so it is handled as before.
+    set -l main_agents
+    if test $in_git -eq 1
+        set -l main_root (_agents_init_main_worktree "$root")
+        and test -d "$main_root/AGENTS"
+        and set main_agents "$main_root/AGENTS"
+    end
+    set -l use_main 0
+    if set -q main_agents[1]
+        if not test -e "$agents_dir"
+            set use_main 1
+        else if test "$(path resolve "$agents_dir")" = "$(path resolve "$main_agents")"
+            set use_main 1
+        end
+    end
+    if test $use_main -eq 1
+        set -l main_mode private
+        test -f "$main_agents/.mode"; and set main_mode (command head -n1 "$main_agents/.mode" | string trim)
+        if set -q _flag_pull
+            or begin
+                set -q _flag_public; and test "$main_mode" != public
+            end
+            or begin
+                set -q _flag_private; and test "$main_mode" = public
+            end
+            echo "$c_err""Error: this worktree shares the AGENTS/ of the main one; run that there: $(path dirname "$main_agents")$c_reset" >&2
+            return 1
+        end
+        set -l out (_agents_init_link_worktree "$root" "$main_agents")
+        set -l rc $status
+        if test $verbose -eq 1
+            for line in $out
+                echo "$c_ok$line$c_reset"
+            end
+        else if test $quiet -eq 1; and test -n "$out"
+            echo "$c_ok→ Linked this worktree to the main one's AGENTS/$c_reset"
+        end
+        if test $rc -ne 0
+            echo "$c_err""Error: could not link this worktree to $main_agents$c_reset" >&2
+            return 1
+        end
+        return 0
+    end
+
     set -l fresh 0
     test -d "$agents_dir"; or set fresh 1
     set -l mode_file "$agents_dir/.mode"
     set -l mode private
+    set -l lost 0
     if test -f "$mode_file"
         set mode (string trim -- (command head -n1 "$mode_file"))
         if not contains -- "$mode" public private
@@ -294,6 +359,17 @@ function agents-init --description 'scaffold AGENTS/ sub-repo with agent spec fi
         end
     else if test $fresh -eq 1; and test $in_git -eq 1
         set mode public
+        # agents-init ignores AGENTS.md only in private mode, so this is a
+        # clone of a private project, whose AGENTS/ stayed behind.
+        if test -f "$root/.gitignore"; and not test -e "$root/AGENTS.md" -o -L "$root/AGENTS.md"
+            and awk '
+                /^#.*Added by agents-init/ { inblk = 1; next }
+                inblk && /^#[ \t]*(─)+[ \t]*$/ { inblk = 0 }
+                inblk && ($0 == "AGENTS.md" || $0 == "/AGENTS.md") { found = 1 }
+                END { exit !found }' "$root/.gitignore"
+            set mode private
+            set lost 1
+        end
     end
     set -l migrate 0
     if set -q _flag_private
@@ -309,6 +385,10 @@ function agents-init --description 'scaffold AGENTS/ sub-repo with agent spec fi
         end
         test $fresh -eq 0; and test "$mode" = private; and set migrate 1
         set mode public
+    end
+
+    if test $lost -eq 1; and test "$mode" = private
+        echo "$c_warn→ This project keeps its agent instructions private and this checkout does not have them; AGENTS/AGENTS.md is only a starter. Replace AGENTS/ with a copy from the checkout that has them.$c_reset" >&2
     end
 
     # Track whether any action was taken this run (drives quiet-mode summary)

@@ -148,6 +148,12 @@ configured git remote:
 - `config-update --dry-run` — Preview available changes without applying them
 - `config-update --force` — Stash local changes, pull, then restore the stash
 
+The update applies to the `main` branch only. Untracked files do not get in
+its way. If it cannot be merged with commits of your own, the merge is undone
+and any stashed edits are put back; if only the stashed edits conflict with it,
+the update stays applied and the edits stay in the stash. Either way a message
+says what happened, and older stashes are never touched.
+
 All git output is suppressed. Run `exec fish` after a successful update to reload.
 
 ---
