@@ -43,9 +43,9 @@ A tool that already keeps data in its default place keeps using it: when
 `~/.cargo` exists and `$XDG_DATA_HOME/cargo` does not, `CARGO_HOME` stays unset,
 and the same goes for `~/.rustup`, `~/go`, `~/.bun`, `~/.android`, `~/.npmrc`,
 `~/.gnupg`, `~/.wakatime.cfg`, `~/.codeium` and `~/.nvidia-settings-rc`.
-`NPM_CONFIG_PREFIX` stays unset when `~/.npmrc` sets a `prefix`. To switch such a
-tool to the XDG path, move its directory there and open a new shell. When both
-exist, the XDG path is used.
+`NPM_CONFIG_PREFIX` stays unset when npm reads `~/.npmrc` and that file sets a
+`prefix`. To switch such a tool to the XDG path, move its directory there and
+open a new shell. When both exist, the XDG path is used.
 
 On a machine with neither, the XDG path is exported, and the `gnupg` directory is
 created with mode 700, since `gpg` does not create it. That part belongs to the
