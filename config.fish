@@ -106,9 +106,10 @@ __fish_config_tool_home NVIDIA_SETTINGS_RW_CONFIG_FILE "$XDG_CONFIG_HOME/nvidia/
 __fish_config_tool_home CODEIUM_HOME "$XDG_CONFIG_HOME/codeium" $HOME/.codeium
 
 # The variable would override a prefix set in ~/.npmrc, so that file counts as
-# npm's existing setup when it names one.
+# npm's existing setup when it names one and is the file npm reads.
 set -l _npm_prefix_file
-test -r $HOME/.npmrc; and string match -rq '^\s*prefix\s*=' <$HOME/.npmrc
+not set -q NPM_CONFIG_USERCONFIG; and test -r $HOME/.npmrc
+and string match -rq '^\s*prefix\s*=' <$HOME/.npmrc
 and set _npm_prefix_file $HOME/.npmrc
 __fish_config_tool_home NPM_CONFIG_PREFIX "$XDG_DATA_HOME/npm-global" "$_npm_prefix_file"
 

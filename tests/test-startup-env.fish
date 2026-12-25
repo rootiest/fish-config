@@ -114,6 +114,11 @@ check "npm keeps the XDG prefix when .npmrc names none" $home/.local/share/npm-g
     "$(_start $home script (_child NPM_CONFIG_PREFIX))"
 echo 'prefix = ~/.npm-global' >>$home/.npmrc
 check "npm keeps the prefix .npmrc names" UNSET "$(_start $home script (_child NPM_CONFIG_PREFIX))"
+mkdir -p $home/.config/npm
+touch $home/.config/npm/npmrc
+check "npm gets the XDG prefix when it reads another npmrc" $home/.local/share/npm-global \
+    "$(_start $home script (_child NPM_CONFIG_PREFIX))"
+command rm -r $home/.config/npm
 
 mkdir -p $home/.local/share/cargo $home/.config/gnupg
 check "where both exist, the XDG path is used" "CARGO_HOME=$home/.local/share/cargo GNUPGHOME=$home/.config/gnupg" \
