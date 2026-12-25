@@ -95,10 +95,10 @@ on.
                                     activation, WakaTime hook
     __fish_config_op_overrides      Key and env overrides: Vi mode,
                                     exit->smart_exit, PAGER/MANPAGER,
-                                    CDPATH, bang-bang system, autopair,
-                                    puffer, starship prompt, theme
-                                    colors, FZF_DEFAULT_OPTS, right
-                                    prompt
+                                    CDPATH, XDG tool homes, bang-bang
+                                    system, autopair, puffer, starship
+                                    prompt, theme colors,
+                                    FZF_DEFAULT_OPTS, right prompt
     __fish_config_op_integrations   Terminal/tool coupling: Kitty/
                                     WezTerm window abbreviations, done
                                     notifications, spwin/tab/split,

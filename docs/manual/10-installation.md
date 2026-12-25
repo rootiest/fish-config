@@ -29,6 +29,11 @@ Then open a new Fish shell. Fisher installs automatically on first launch
 and the Catppuccin Mocha theme is applied. All other plugin functionality is
 bundled directly with this config and requires no additional installation.
 
+On a machine you already use, tools keep the data they have. Cargo, rustup, Go,
+Bun, npm, GnuPG and others are pointed at XDG directories only when they have
+nothing in their default place yet, so an existing `~/.gnupg`, `~/.cargo` or
+`~/.npmrc` stays in use. See Tool Homes in Section 1, Configuration Variables.
+
 ## Installing the Tools
 
 The shell itself needs nothing more, but much of what makes it useful is a

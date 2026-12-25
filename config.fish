@@ -90,24 +90,46 @@ set -q XDG_STATE_HOME; or set -gx XDG_STATE_HOME $HOME/.local/state # Sets defau
 
 # Attempt to keep various config/cache files out of the home directory root
 set -q RANDFILE; or set -gx RANDFILE "$XDG_STATE_HOME/rnd"
-set -q WGETRC; or set -gx WGETRC "$XDG_CONFIG_HOME/wget/wgetrc"
 set -q WGET_HSTS_FILE; or set -gx WGET_HSTS_FILE "$XDG_CACHE_HOME/wget-hsts"
-set -q NPM_CONFIG_PREFIX; or set -gx NPM_CONFIG_PREFIX "$XDG_DATA_HOME/npm-global"
-set -q NPM_CONFIG_USERCONFIG; or set -gx NPM_CONFIG_USERCONFIG "$XDG_CONFIG_HOME/npm/npmrc"
-set -q ANDROID_USER_HOME; or set -gx ANDROID_USER_HOME "$XDG_DATA_HOME/android"
-set -q CARGO_HOME; or set -gx CARGO_HOME "$XDG_DATA_HOME/cargo"
-set -q RUSTUP_HOME; or set -gx RUSTUP_HOME "$XDG_DATA_HOME/rustup"
-set -q GOPATH; or set -gx GOPATH "$XDG_DATA_HOME/go"
-set -q BUN_INSTALL; or set -gx BUN_INSTALL "$XDG_DATA_HOME/bun"
-set -q GNUPGHOME; or set -gx GNUPGHOME "$XDG_CONFIG_HOME/gnupg"
-set -q WAKATIME_HOME; or set -gx WAKATIME_HOME "$XDG_CONFIG_HOME/wakatime"
+
+# Tool homes: the XDG path, unless the tool already has data in its default
+# place (see __fish_config_tool_home). New ones are opinionated (C3 overrides).
+__fish_config_tool_home NPM_CONFIG_USERCONFIG "$XDG_CONFIG_HOME/npm/npmrc" $HOME/.npmrc
+__fish_config_tool_home ANDROID_USER_HOME "$XDG_DATA_HOME/android" $HOME/.android
+__fish_config_tool_home CARGO_HOME "$XDG_DATA_HOME/cargo" $HOME/.cargo
+__fish_config_tool_home RUSTUP_HOME "$XDG_DATA_HOME/rustup" $HOME/.rustup
+__fish_config_tool_home GOPATH "$XDG_DATA_HOME/go" $HOME/go
+__fish_config_tool_home BUN_INSTALL "$XDG_DATA_HOME/bun" $HOME/.bun
+__fish_config_tool_home GNUPGHOME "$XDG_CONFIG_HOME/gnupg" $HOME/.gnupg
+__fish_config_tool_home WAKATIME_HOME "$XDG_CONFIG_HOME/wakatime" $HOME/.wakatime.cfg
+__fish_config_tool_home NVIDIA_SETTINGS_RW_CONFIG_FILE "$XDG_CONFIG_HOME/nvidia/settings" $HOME/.nvidia-settings-rc
+__fish_config_tool_home CODEIUM_HOME "$XDG_CONFIG_HOME/codeium" $HOME/.codeium
+
+# The variable would override a prefix set in ~/.npmrc, so that file counts as
+# npm's existing setup when it names one.
+set -l _npm_prefix_file
+test -r $HOME/.npmrc; and string match -rq '^\s*prefix\s*=' <$HOME/.npmrc
+and set _npm_prefix_file $HOME/.npmrc
+__fish_config_tool_home NPM_CONFIG_PREFIX "$XDG_DATA_HOME/npm-global" "$_npm_prefix_file"
+
+# gpg creates its default home but no other, and refuses to run without one.
+if test "$GNUPGHOME" = "$XDG_CONFIG_HOME/gnupg"; and not test -e $GNUPGHOME
+    command mkdir -p -m 700 $GNUPGHOME 2>/dev/null
+    or set -eg GNUPGHOME
+end
+
+# wget fails on every call when WGETRC names a file that is not there.
+if test -r "$XDG_CONFIG_HOME/wget/wgetrc"
+    set -q WGETRC; or set -gx WGETRC "$XDG_CONFIG_HOME/wget/wgetrc"
+else if test "$WGETRC" = "$XDG_CONFIG_HOME/wget/wgetrc"
+    set -eg WGETRC
+end
+
 set -q HISTFILE; or set -gx HISTFILE "$XDG_STATE_HOME/bash_history"
 #   No `| source $MYVIMRC`: vim only reads EXINIT when no vimrc exists, so there
 #   is never a vimrc to source, and $MYVIMRC (a Vim-internal variable, never in
 #   the shell environment) expanded to an empty `source` argument.
 set -q EXINIT; or set -gx EXINIT "set viminfofile=$XDG_STATE_HOME/vim/viminfo"
-set -q NVIDIA_SETTINGS_RW_CONFIG_FILE; or set -gx NVIDIA_SETTINGS_RW_CONFIG_FILE "$XDG_CONFIG_HOME/nvidia/settings"
-set -q CODEIUM_HOME; or set -gx CODEIUM_HOME "$XDG_CONFIG_HOME/codeium"
 set -q WORDLIST; or set -gx WORDLIST "$XDG_CONFIG_HOME/hunspell_en_US"
 
 #   ───────────────────────── Privacy variables ────────────────────────────
@@ -196,9 +218,14 @@ if __fish_config_op_enabled (status basename) path-setup
     fish_add_path $HOME/.local/share/../bin # Alternative/legacy path for local user binaries
     fish_add_path $HOME/Applications # User-installed applications and standalone apps
     fish_add_path $HOME/scripts # Custom personal shell scripts and automation
+    # An unset tool home means the tool uses its default one.
+    set -q CARGO_HOME; or fish_add_path -mga $HOME/.cargo/bin
     fish_add_path -mga $CARGO_HOME/bin # Rust binaries and tools installed via Cargo
+    set -q GOPATH; or fish_add_path -mga $HOME/go/bin
     fish_add_path -mga $GOPATH/bin # Go binaries and tools installed via Go modules
+    set -q BUN_INSTALL; or fish_add_path $HOME/.bun/bin
     fish_add_path $BUN_INSTALL/bin # Bun runtime executables and globally installed packages
+    set -q NPM_CONFIG_PREFIX; or fish_add_path $HOME/.npm-global/bin
     fish_add_path $XDG_DATA_HOME/npm-global/bin # Global Node.js/npm packages (XDG compliant location)
     fish_add_path $HOME/.lmstudio/bin # LM Studio CLI tools for local LLM management
     fish_add_path $HOME/.resend/bin # Resend email service CLI tools

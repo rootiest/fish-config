@@ -22,6 +22,10 @@ Directories prepended to PATH in this order (first wins):
 | `~/.resend/bin` | Resend CLI |
 | `~/.fzf/bin` | `fzf` binary (git-installed) |
 
+Where a tool home is unset because the tool already uses its default place (see
+Section 1, Tool Homes), that place is used instead: `~/.cargo/bin`, `~/go/bin`,
+`~/.bun/bin` and `~/.npm-global/bin`.
+
 Cargo and Go binaries are intentionally appended (lowest priority) to avoid
 shadowing system-installed Rust and Go tools.
 
