@@ -316,9 +316,11 @@ Every shell command is reported to WakaTime for time-tracking, but only when
 the `wakatime` CLI (on `$PATH`, or `~/.wakatime/wakatime-cli`) is found. It is
 looked up once; with no CLI the hook is never registered and costs nothing.
 
-For each command the hook sends two things: the first word of the command
-line (for example `git`, never its arguments) as the entity, and a project
-name. Inside a git repository the project is the repository directory name;
+For each command the hook sends two things: the command word (for example
+`git`, never its arguments) as the entity, and a project name. Variable
+assignments in front of the command are skipped, so `LANG=C git log` is sent as
+`git`, and a word that fish does not know as a command is sent as `unknown`.
+Inside a git repository the project is the repository directory name;
 elsewhere it is `Terminal`.
 
 Opt-outs:
@@ -5766,6 +5768,10 @@ credential landing in persistent history; it is not a guarantee that no
 secret can ever reach it, and it is not a substitute for rotating a
 credential that gets typed in plaintext. Treat it as a safety net, not a
 vault.
+
+Sponge works through four event handlers. `conf.d/sponge_privacy.fish` loads
+each of them by name at startup, so filtering works the same on every
+supported fish version.
 
 Layer 1 — Static patterns (universal, persistent across sessions):
 Commands matching any of these structural signatures are never recorded:
