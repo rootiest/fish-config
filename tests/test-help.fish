@@ -213,7 +213,7 @@ set -g __help_exempt \
     agy antigravity-ide bash cat cdi cffetch cheat claude clone clonet \
     copy cp docker du dusize fast-cli ffetch gitui gitup jr \
     joplin less ls mkdir mv ping rawfish rg rm search top \
-    view yt-dlp
+    view wget yt-dlp
 # EXEMPT-B -- invoked by fish, never typed by a user.
 set -a __help_exempt fish_prompt fish_right_prompt fish_mode_prompt \
     sponge_filter_secrets

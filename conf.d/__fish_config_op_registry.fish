@@ -81,6 +81,7 @@ set -g __fish_config_op_registry_keys \
     "upgrade:" \
     "wakatime:wakatime-autoexec" \
     "wakatime:wakatime-hook" \
+    "wget:" \
     "yt-dlp:" \
     "zoxide:"
 
@@ -153,5 +154,6 @@ set -g __fish_config_op_registry_values \
     integrations/pkg-upgrade \
     autoexec/telemetry \
     integrations/notifications \
+    aliases/filesystem \
     aliases/network \
     aliases/filesystem

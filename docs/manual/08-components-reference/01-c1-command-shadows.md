@@ -20,7 +20,7 @@ all of these commands.
     mkdir              verbose path-tree display on creation  mkdir -p silently
     bash               XDG bashrc + $SHELL reset on exit      system bash
     cp / mv            forced -i confirmation prompt          cp / mv unmodified
-    wget               forced --continue (resume downloads)   system wget
+    wget               -c (resume downloads) except with -O   system wget
     grep/fgrep/egrep   forced --color=auto                    system grep variants
     dir / vdir         forced --color=auto                    system dir / vdir
     help config        intercepts "help config" → config-help  fish builtin help
@@ -72,7 +72,7 @@ its own `__fish_config_op_aliases_<slug>` toggle:
 
 ## filesystem
 
-`ls`, `cat`, `cd`, `du`, `mkdir`, `rm`, `mv`, and `cd`/zoxide navigation --
+`ls`, `cat`, `cd`, `du`, `mkdir`, `rm`, `mv`, `wget`, and `cd`/zoxide navigation --
 the everyday filesystem-inspection and -modification shadows.
 
 ## search

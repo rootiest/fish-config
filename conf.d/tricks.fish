@@ -145,11 +145,9 @@ if __fish_config_op_enabled (status basename) aliases-tricks
     # @desc egrep --color=auto
     alias egrep='egrep --color=auto'
 
-    # cp's and mv's -i live in functions/cp.fish and functions/mv.fish; an
-    # alias here would be a function of the same name and replace them.
-
-    # Force wget to resume partial downloads
-    alias wget='wget -c '
+    # cp's and mv's -i and wget's -c live in functions/cp.fish, mv.fish and
+    # wget.fish; an alias here would be a function of the same name and
+    # replace them.
 end
 
 # Archives and networking short-hands

@@ -46,7 +46,7 @@ if test -f /usr/share/cachyos-fish-config/cachyos-config.fish
         # fails if the two drift apart. What does differ lives in functions/:
         # erase CachyOS aliases/functions that shadow our versions, then
         # re-source our versions since functions --erase removes autoload entries.
-        for _fname in ls lt cleanup copy
+        for _fname in ls lt cleanup copy wget
             functions --erase $_fname
             source "$__fish_config_dir/functions/$_fname.fish"
         end

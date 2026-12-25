@@ -32,7 +32,7 @@ fgrep	tricks	aliases-tricks	command fgrep	-	0	fgrep --color=auto	-
 egrep	tricks	aliases-tricks	command egrep	-	0	egrep --color=auto	-
 dir	tricks	aliases-tricks	command dir	-	0	dir --color=auto	-
 vdir	tricks	aliases-tricks	command vdir	-	0	vdir --color=auto	-
-wget	tricks	aliases-tricks	command wget	-	0	wget -c	resumes partial downloads; an already complete file is kept rather than fetched again
+wget	wget	-	command wget	-	0	wget -c, except with -O	resumes partial downloads; an already complete file is kept rather than fetched again
 bash	bash	-	command bash	-	0	bash --rcfile $XDG_CONFIG_HOME/bash/bashrc	sets $SHELL while bash runs
 help	help	-	__original_help	-	0	help config opens config-help	only the argument config is intercepted
 export	export	-	__original_export	-	0	export with bash's -p, -n and -f flags	name=value sets the same variable as stock export; a spliced list (PATH=$PATH:/x) keeps every element instead of the last
