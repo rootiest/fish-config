@@ -13,7 +13,7 @@
 # for always. breaks is 1 when the shadow can break a pasted or piped
 # command, so callers should use the bypass instead of the bare name.
 # Every name in tests/run-tests.fish's shadow_names must appear here.
-ls	ls	-	command ls	-	1	eza -l -a --icons (or lsd)	long listing with icons and hidden files; output is not ls's, so parsing it breaks
+ls	ls	-	command ls	interactive	1	eza -l -a --icons (or lsd)	long listing with icons and hidden files; output is not ls's, so parsing it breaks
 cat	cat	-	command cat	-	1	bat --plain --no-pager	bat's flags differ from cat's (-n, -A, -v); a directory argument is listed instead of failing
 cd	zoxide	-	builtin cd	interactive, zoxide installed	1	z (zoxide)	a path that does not exist jumps to a frecency match instead of failing
 rm	rm	-	command rm	trash installed	1	trash put	plain paths and -r go to the trash instead of being deleted; any other flag (-f, -rf) runs real rm; no arguments lists the trash and its size
