@@ -7,7 +7,7 @@
 # DEPENDENCIES
 #   _agents_vault_dir, _agents_repo_slug, _agents_repo_local_slug,
 #   _agents_repo_ensure_symlink, _agents_repo_merge_dir,
-#   _agents_vault_warn_kept, _agents_repo_sync,
+#   _agents_vault_warn_kept, _agents_vault_claude_dir, _agents_repo_sync,
 #   _agents_repo_install_tools, _agents_vault_bgpush, _agents_vault_prune_agy,
 #   _private_dir, _agents_vault_ensure_gitignore, git, hostname
 #
@@ -28,8 +28,10 @@
 #   while this holds the personal memory an agent accumulates.
 #
 #   Memory does not live in any project tree. Claude keeps it under
-#   ~/.claude/projects/<mangled-path>/memory/ and agy keeps its knowledge
-#   store under ~/.gemini/antigravity-cli/, both outside every repository.
+#   ~/.claude/projects/<mangled-path>/memory/ (the project path with every
+#   character that is not a letter or digit replaced by a dash) and agy
+#   keeps its knowledge store under ~/.gemini/antigravity-cli/, both outside
+#   every repository.
 #
 #   Entries are keyed by normalized git remote URL rather than by path, so
 #   the key survives a machine change or a directory rename. The live
@@ -170,8 +172,10 @@
 #   --status prints its report on stdout: the vault path, the remote and
 #   how far ahead of it the vault is, a warning for an unresolved rebase,
 #   then one line per entry reading "linked" or "orphan", the slug, and the
-#   file count. Every other mode prints only verbosity-gated progress
-#   lines, and nothing at all when there was nothing to do.
+#   file count, then one "not backed up" line per Claude memory directory
+#   that has files and is not linked into the vault. Every other mode
+#   prints only verbosity-gated progress lines, and nothing at all when
+#   there was nothing to do.
 #
 # EXAMPLE
 #   agents-vault
@@ -420,6 +424,15 @@ function agents-vault --description 'track curated agent memory in a host-scoped
             end
         end
         test $seen -eq 0; and echo "  $c_dim(none)$c_reset"
+
+        # Memory Claude keeps in a real directory is in no entry at all.
+        for cand in "$claude_root"/*/memory
+            test -L "$cand"; and continue
+            set -l count (command ls -A "$cand" 2>/dev/null | count)
+            test $count -gt 0; or continue
+            set -l cname (path basename (path dirname "$cand"))
+            echo "  $c_warn""not backed up$c_reset  $cname $c_dim($count file(s)) — run agents-vault inside that project's git repository$c_reset"
+        end
         return 0
     end
 
@@ -654,7 +667,7 @@ function agents-vault --description 'track curated agent memory in a host-scoped
 
         set -l claude_root $__fish_agent_vault_claude_root
         test -n "$claude_root"; or set claude_root "$HOME/.claude/projects"
-        set -l mangled (string replace -a '/' '-' -- "$root" | string replace -a '.' '-')
+        set -l mangled (_agents_vault_claude_dir "$root")
         # The live link is deliberately left in place for ensure_symlink to
         # repin, which it does on its own for a link pointing elsewhere.
         # Removing it first would only widen the window in which a failure
@@ -720,7 +733,7 @@ function agents-vault --description 'track curated agent memory in a host-scoped
                 test -n "$line"; and set opath (string replace -r '^path:\s+' '' -- "$line")
             end
             if test -n "$opath"; and test -d "$opath"
-                set -l m (string replace -a '/' '-' -- "$opath" | string replace -a '.' '-')
+                set -l m (_agents_vault_claude_dir "$opath")
                 set -l msg (_agents_repo_ensure_symlink "$claude_root/$m/memory" "$entry/claude/memory")
                 set -l msg_rc $status
                 _agents_vault_warn_kept $msg
@@ -944,23 +957,51 @@ function agents-vault --description 'track curated agent memory in a host-scoped
 
         set -l claude_root $__fish_agent_vault_claude_root
         test -n "$claude_root"; or set claude_root "$HOME/.claude/projects"
-        set -l mangled (string replace -a '/' '-' -- "$root" | string replace -a '.' '-')
+        set -l mangled (_agents_vault_claude_dir "$root")
         set -l live "$claude_root/$mangled/memory"
+        # Earlier versions replaced only / and . in the directory name, so a
+        # path with any other special character got its link in a directory
+        # Claude never opens. Read below, then removed once the right one is
+        # linked, but only when all it holds is that link into the vault.
+        set -l old_dir "$claude_root/"(string replace -ra '[/.]' '-' -- "$root")
 
         # ── Slug migration (spec 4.5) ─────────────────────────────────────
         # The previous slug never has to be guessed: the live symlink still
         # points at the old entry. This covers a remote being added, a
         # remote URL being rewritten, and a remote being removed.
         set -l prev_slug ""
-        if test -L "$live"
-            set -l tgt (path resolve "$live")
-            set -l pdir (path resolve "$vault/projects")
+        set -l pdir (path resolve "$vault/projects")
+        set -l misnamed 0
+        if test "$old_dir" != "$claude_root/$mangled"; and test -L "$old_dir/memory"
+            and test "$(command ls -A "$old_dir" | string collect)" = memory
+            and string match -q "$pdir/*" -- (path resolve "$old_dir/memory")
+            set misnamed 1
+        end
+        for l in "$live" "$old_dir/memory"
+            test -L "$l"; or continue
+            set -l tgt (path resolve "$l")
             if string match -q "$pdir/*" -- "$tgt"
                 set -l rest (string replace "$pdir/" "" -- "$tgt")
                 set prev_slug (string split -f1 '/' -- $rest)
             end
+            break
         end
-        if test -z "$prev_slug"
+
+        # Two projects can share one Claude directory (my_app and my-app side
+        # by side). The live link then belongs to the other project, not to an
+        # earlier name of this one: Claude keeps a single memory for both, so
+        # it stays in the entry it is in. Migrating it would move that entry
+        # back and forth with every launch.
+        set -l shared 0
+        if test -L "$live"; and test -n "$prev_slug"; and test "$prev_slug" != "$slug"
+            set -l other (command grep -m1 '^path:' "$vault/projects/$prev_slug/origin" 2>/dev/null | string replace -r '^path:\s+' '')
+            if test -n "$other"; and test "$other" != "$root"; and test -d "$other"
+                and test "$(_agents_vault_claude_dir "$other")" = "$mangled"
+                set shared 1
+                set prev_slug ""
+            end
+        end
+        if test -z "$prev_slug"; and test $shared -eq 0
             # No link yet (fresh machine): try the path-derived candidate.
             set -l cand (_agents_repo_local_slug "$root")
             if test "$cand" != "$slug"; and test -d "$vault/projects/$cand"
@@ -1086,7 +1127,9 @@ function agents-vault --description 'track curated agent memory in a host-scoped
             test $verbose -eq 1; and echo "$c_ok→ Migrated vault entry $prev_slug → $slug$c_reset"
         end
 
-        if not test -d "$vmem"
+        # A shared directory's entry stays without a memory of its own, so
+        # --restore never links Claude's directory to an empty one.
+        if test $shared -eq 0; and not test -d "$vmem"
             if not mkdir -p "$vmem"
                 echo "$c_err""agents-vault: could not create $vmem$c_reset" >&2
                 return 1
@@ -1109,8 +1152,12 @@ function agents-vault --description 'track curated agent memory in a host-scoped
         # (inner)` still leaks inner's stderr to the real terminal). The
         # raw message below is always redundant: failure is re-announced on
         # $link_rc below in this function's own voice.
-        set -l link_msg (_agents_repo_ensure_symlink "$live" "$vmem" 2>/dev/null)
-        set -l link_rc $status
+        set -l link_msg
+        set -l link_rc 0
+        if test $shared -eq 0
+            set link_msg (_agents_repo_ensure_symlink "$live" "$vmem" 2>/dev/null)
+            set link_rc $status
+        end
         _agents_vault_warn_kept $link_msg
         if test $link_rc -ne 0
             echo "$c_err""agents-vault: could not link $live$c_reset" >&2
@@ -1119,6 +1166,13 @@ function agents-vault --description 'track curated agent memory in a host-scoped
         if test -n "$link_msg"
             set changed 1
             test $verbose -eq 1; and echo "$c_ok$link_msg[-1]$c_reset"
+        end
+
+        if test $misnamed -eq 1
+            rm -f "$old_dir/memory"
+            and rmdir "$old_dir"
+            and test $verbose -eq 1
+            and echo "$c_ok→ Removed the misnamed "(path basename "$old_dir")"/ link$c_reset"
         end
 
         if not test -f "$entry/origin"

@@ -526,6 +526,15 @@ The `claude`/`agy` wrappers sync both on every launch. See
 `__fish_agent_vault_autopush` in Section 7 for its one user-facing
 configuration variable; command-line usage for both tools is in Section 5.
 
+Claude names a project's directory after its path, with every character
+that is not a letter or digit replaced by a dash: `/home/u/qmk_firmware`
+becomes `-home-u-qmk-firmware`. Two projects whose paths differ only in such
+characters share one directory, so they also share one vault entry, the one
+of whichever was linked first. A directory that an earlier version linked
+under a wrong name is removed once the right one is linked, as long as it
+holds nothing else. `agents-vault --status` lists every Claude memory
+directory that has files and is not linked, as "not backed up".
+
 A live memory directory becomes a symlink into the vault. When it already
 holds files of its own (an agent was started without the wrapper, or the
 vault was just cloned), linking merges it and keeps both sides: a file that
