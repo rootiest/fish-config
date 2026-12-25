@@ -239,7 +239,7 @@ Tools that respect XDG are directed to these paths rather than polluting
 .PP
 .TS
 tab(@);
-l l.
+lw(35.0n) lw(35.0n).
 T{
 Variable
 T}@T{
@@ -267,9 +267,19 @@ T}@T{
 \f[V]$XDG_DATA_HOME/bun\f[R]
 T}
 T{
+\f[V]ANDROID_USER_HOME\f[R]
+T}@T{
+\f[V]$XDG_DATA_HOME/android\f[R]
+T}
+T{
 \f[V]NPM_CONFIG_PREFIX\f[R]
 T}@T{
 \f[V]$XDG_DATA_HOME/npm-global\f[R]
+T}
+T{
+\f[V]NPM_CONFIG_USERCONFIG\f[R]
+T}@T{
+\f[V]$XDG_CONFIG_HOME/npm/npmrc\f[R]
 T}
 T{
 \f[V]GNUPGHOME\f[R]
@@ -281,7 +291,42 @@ T{
 T}@T{
 \f[V]$XDG_CONFIG_HOME/wakatime\f[R]
 T}
+T{
+\f[V]CODEIUM_HOME\f[R]
+T}@T{
+\f[V]$XDG_CONFIG_HOME/codeium\f[R]
+T}
+T{
+\f[V]NVIDIA_SETTINGS_RW_CONFIG_FILE\f[R]
+T}@T{
+\f[V]$XDG_CONFIG_HOME/nvidia/settings\f[R]
+T}
+T{
+\f[V]WGETRC\f[R]
+T}@T{
+\f[V]$XDG_CONFIG_HOME/wget/wgetrc\f[R], only when that file exists
+T}
 .TE
+.PP
+A tool that already keeps data in its default place keeps using it: when
+\f[V]\[ti]/.cargo\f[R] exists and \f[V]$XDG_DATA_HOME/cargo\f[R] does
+not, \f[V]CARGO_HOME\f[R] stays unset, and the same goes for
+\f[V]\[ti]/.rustup\f[R], \f[V]\[ti]/go\f[R], \f[V]\[ti]/.bun\f[R],
+\f[V]\[ti]/.android\f[R], \f[V]\[ti]/.npmrc\f[R],
+\f[V]\[ti]/.gnupg\f[R], \f[V]\[ti]/.wakatime.cfg\f[R],
+\f[V]\[ti]/.codeium\f[R] and \f[V]\[ti]/.nvidia-settings-rc\f[R].
+\f[V]NPM_CONFIG_PREFIX\f[R] stays unset when \f[V]npm\f[R] reads
+\f[V]\[ti]/.npmrc\f[R] and that file sets a \f[V]prefix\f[R].
+To switch such a tool to the XDG path, move its directory there and open
+a new shell.
+When both exist, the XDG path is used.
+.PP
+On a machine with neither, the XDG path is exported, and the
+\f[V]gnupg\f[R] directory is created with mode 700, since \f[V]gpg\f[R]
+does not create it.
+That part belongs to the C3 environment sub-category: with
+\f[V]__fish_config_op_overrides_environment\f[R] off, only XDG paths
+that already exist are exported.
 .SS Editor and Pager
 .PP
 .TS
@@ -458,6 +503,8 @@ T{
 T}@T{
 \f[V]. \[ti]/projects \[ti]\f[R]
 T}@T{
+interactive shells only and not exported, so scripts and other programs
+never see it
 T}
 T{
 \f[V]__fish_ctrl_arrow_motion\f[R]
@@ -738,6 +785,11 @@ T}@T{
 \f[V]fzf\f[R] binary (git-installed)
 T}
 .TE
+.PP
+Where a tool home is unset because the tool already uses its default
+place (see Section 1, Tool Homes), that place is used instead:
+\f[V]\[ti]/.cargo/bin\f[R], \f[V]\[ti]/go/bin\f[R],
+\f[V]\[ti]/.bun/bin\f[R] and \f[V]\[ti]/.npm-global/bin\f[R].
 .PP
 Cargo and Go binaries are intentionally appended (lowest priority) to
 avoid shadowing system-installed Rust and Go tools.
@@ -1283,6 +1335,9 @@ shows a header row, octal permissions, Git status, extended attributes,
 and line counts (eza 0.23.5+), with gradient size coloring. Falls back to
 lsd, then to system ls.
 
+Scripts and other non-interactive shells get system ls unchanged, so its
+output can be parsed and it never reads the script\[aq]s stdin.
+
 Arguments:
   args...  Arguments forwarded to the listing command
 
@@ -1636,6 +1691,38 @@ scrub -d
 .PP
 \f[B]Classification:\f[R] \f[V]uses-shadow(rm)\f[R],
 \f[V]bypasses-shadow(rm)\f[R], \f[V]destructive\f[R]
+.SS wget
+.IP
+.nf
+\f[C]
+Synopsis:  wget [args...]
+
+Wraps wget so it resumes a partial download: it passes -c, unless you
+name the output file with -O or --output-document. There wget would
+append to whatever the file already holds; without -c it replaces it.
+
+Opinionated component (C1): when disabled via __fish_config_op_aliases
+or its aliases/filesystem sub-category (__fish_config_op_aliases_filesystem),
+behaves exactly like bare command wget, with no -c.
+
+Arguments:
+  args...  Arguments forwarded to standard wget
+
+Exit Status:
+  Standard wget exit status.
+
+Notes:
+  With -c, a complete file is kept rather than fetched again. To replace
+  one that changed on the server, name it with -O or run command wget.
+
+Example:
+wget https://example.com/image.iso
+wget -O settings.conf https://example.com/settings.conf
+\f[R]
+.fi
+.PP
+\f[B]Classification:\f[R] \f[V]bypasses-shadow(wget)\f[R],
+\f[V]network\f[R]
 .SS 5.2 Navigation
 .SS cdi
 .IP
@@ -1756,15 +1843,17 @@ Edits the last shell command -- or the most recent one matching a
 prefix -- in $EDITOR, then executes the result. Bash-style fc
 behaviour. $EDITOR may carry arguments (e.g. \[dq]code --wait\[dq]); falls back
 to vi when unset. Multi-line commands keep their newlines, the scratch
-file is private (mode 600) and always removed, and an empty buffer
-aborts without executing.
+file is private (mode 600) and always removed. An empty buffer, or an
+editor that exits with an error (:cq in vim), aborts without executing.
+Earlier fc calls are never offered for editing.
 
 Arguments:
-  command_prefix   Search history for the newest command matching this
+  command_prefix   Edit the newest command that starts with this
 
 Exit Status:
   0  The edited command was queued for execution
-  1  History lookup found nothing, or the buffer was left empty
+  1  History lookup found nothing, the editor failed, or the buffer was
+     left empty
 
 Example:
 fc
@@ -5410,8 +5499,8 @@ repo-open --root       # repo home page for the current branch
 \f[C]
 Synopsis:  tmux-clean
 
-Kills all detached (unattached) tmux sessions, leaving any currently
-attached sessions running.
+Kills all detached tmux sessions. A session that any client is attached
+to keeps running, however many clients it has.
 
 Exit Status:
   0  Detached sessions killed, or none found
@@ -6065,10 +6154,10 @@ __fish_config_op_autoexec       Startup side-effects: Fisher
                                 activation, WakaTime hook
 __fish_config_op_overrides      Key and env overrides: Vi mode,
                                 exit->smart_exit, PAGER/MANPAGER,
-                                CDPATH, bang-bang system, autopair,
-                                puffer, starship prompt, theme
-                                colors, FZF_DEFAULT_OPTS, right
-                                prompt
+                                CDPATH, XDG tool homes, bang-bang
+                                system, autopair, puffer, starship
+                                prompt, theme colors,
+                                FZF_DEFAULT_OPTS, right prompt
 __fish_config_op_integrations   Terminal/tool coupling: Kitty/
                                 WezTerm window abbreviations, done
                                 notifications, spwin/tab/split,
@@ -6434,7 +6523,7 @@ rg                 rg --hyperlink-format=kitty            system rg
 mkdir              verbose path-tree display on creation  mkdir -p silently
 bash               XDG bashrc + $SHELL reset on exit      system bash
 cp / mv            forced -i confirmation prompt          cp / mv unmodified
-wget               forced --continue (resume downloads)   system wget
+wget               -c (resume downloads) except with -O   system wget
 grep/fgrep/egrep   forced --color=auto                    system grep variants
 dir / vdir         forced --color=auto                    system dir / vdir
 help config        intercepts \[dq]help config\[dq] → config-help  fish builtin help
@@ -6500,9 +6589,9 @@ each with its own \f[V]__fish_config_op_aliases_<slug>\f[R] toggle:
 .SS filesystem
 .PP
 \f[V]ls\f[R], \f[V]cat\f[R], \f[V]cd\f[R], \f[V]du\f[R],
-\f[V]mkdir\f[R], \f[V]rm\f[R], \f[V]mv\f[R], and \f[V]cd\f[R]/zoxide
-navigation \[en] the everyday filesystem-inspection and -modification
-shadows.
+\f[V]mkdir\f[R], \f[V]rm\f[R], \f[V]mv\f[R], \f[V]wget\f[R], and
+\f[V]cd\f[R]/zoxide navigation \[en] the everyday filesystem-inspection
+and -modification shadows.
 .SS search
 .PP
 \f[V]rg\f[R], with its Kitty hyperlink formatting.
@@ -6685,6 +6774,7 @@ PAGER=ov                  ov used by git, man, and all $PAGER-aware tools
 EDITOR=nvim               nvim fallback to vi for git commit, etc.
 GPG_TTY                   Sets GPG_TTY to current terminal tty (only when one exists)
 CLAUDE_CODE_NO_FLICKER=1  Suppresses terminal flicker in Claude Code
+Tool homes                CARGO_HOME, GNUPGHOME, etc. on XDG paths for new tools
 MANPAGER=bat pipeline     man pages rendered with syntax highlighting
 CDPATH=. \[ti]/projects \[ti]     bare dir names resolve against \[ti]/projects and \[ti]
 Bang-bang system          ! and $ keys expand history; !\[ha], !*, !-N, !?str?,
@@ -6725,7 +6815,10 @@ the Bash fallback on Enter, the listing on an empty Enter, and
 .SS environment
 .PP
 \f[V]$PATH\f[R], \f[V]$PAGER\f[R]/\f[V]$EDITOR\f[R]/\f[V]$GPG_TTY\f[R],
-\f[V]$CLAUDE_CODE_NO_FLICKER\f[R], and \f[V]$CDPATH\f[R].
+\f[V]$CLAUDE_CODE_NO_FLICKER\f[R], \f[V]$CDPATH\f[R], and the XDG tool
+homes (\f[V]$CARGO_HOME\f[R], \f[V]$GNUPGHOME\f[R], \&...)
+of tools that have no data yet; an XDG directory already in use stays
+exported either way.
 .SS prompt
 .PP
 Starship, the right prompt, the Catppuccin theme save, and FZF theming
@@ -7291,6 +7384,13 @@ Fisher installs automatically on first launch and the Catppuccin Mocha
 theme is applied.
 All other plugin functionality is bundled directly with this config and
 requires no additional installation.
+.PP
+On a machine you already use, tools keep the data they have.
+Cargo, rustup, Go, Bun, \f[V]npm\f[R], GnuPG and others are pointed at
+XDG directories only when they have nothing in their default place yet,
+so an existing \f[V]\[ti]/.gnupg\f[R], \f[V]\[ti]/.cargo\f[R] or
+\f[V]\[ti]/.npmrc\f[R] stays in use.
+See Tool Homes in Section 1, Configuration Variables.
 .SS Installing the Tools
 .PP
 The shell itself needs nothing more, but much of what makes it useful is
@@ -7501,8 +7601,8 @@ would be wrong on any other system.
 .IP
 .nf
 \f[C]
-# CDPATH \[em] directories searched by cd
-set -gx CDPATH . /home/youruser/projects /home/youruser
+# CDPATH \[em] directories searched by cd (-u: never exported to scripts)
+set -gu CDPATH . /home/youruser/projects /home/youruser
 
 # Path to your shared .gitignore boilerplate
 set -gx GITIGNORE_BOILERPLATE \[ti]/.config/git/gitignore_boilerplate
