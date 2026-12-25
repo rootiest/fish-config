@@ -40,7 +40,7 @@ This config layers on top of the CachyOS base Fish configuration and adds:
 - **Named background jobs** — `jobrunner` (short: `jr`) starts, lists, inspects, re-attaches to, and kills detached tasks via `tmux` or GNU `screen`, so long-running work survives closing the shell
 - **Optional session logging** — terminal scrollback, multiplexer panes (tmux/zellij), and AUR-helper output can be captured to `~/.terminal_history`; **off by default**, opt in when you want it (see the caution below and [Session Logging](#session-logging))
 - **AI workflow** helpers for Claude and Antigravity session management
-- **WakaTime** shell activity tracking — on by default (when `wakatime-cli` is installed); after each command it sends the command's first word as the entity, plus a project name (the git repo's directory name, or `Terminal` outside a repo). Set `FISH_WAKATIME_DISABLED` to turn it off
+- **WakaTime** shell activity tracking — on by default (when `wakatime-cli` is installed); after each command it sends the command word (without leading variable assignments or arguments) as the entity, plus a project name (the git repo's directory name, or `Terminal` outside a repo). Set `FISH_WAKATIME_DISABLED` to turn it off
 - **Opt-out toggles** for every opinionated component — see [Minimal Mode](#minimal-mode)
 
 > [!CAUTION]

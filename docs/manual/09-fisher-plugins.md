@@ -61,6 +61,10 @@ secret can ever reach it, and it is not a substitute for rotating a
 credential that gets typed in plaintext. Treat it as a safety net, not a
 vault.
 
+Sponge works through four event handlers. `conf.d/sponge_privacy.fish` loads
+each of them by name at startup, so filtering works the same on every
+supported fish version.
+
 Layer 1 — Static patterns (universal, persistent across sessions):
 Commands matching any of these structural signatures are never recorded:
 

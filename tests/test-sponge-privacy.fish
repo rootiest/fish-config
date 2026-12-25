@@ -4,7 +4,8 @@
 #
 # MODE: isolated
 #
-# conf.d/sponge_privacy.fish stale-pattern migrations (issues #253, #267, #312). The file
+# conf.d/sponge_privacy.fish: sponge's event handlers are all attached, and
+# stale patterns are migrated (issues #253, #267, #312). The file
 # is sourced in a child interactive fish with a throwaway HOME / XDG dirs, so
 # the universal sponge_regex_patterns it edits lives in a sandboxed
 # fish_variables and never touches the real one.
@@ -27,6 +28,34 @@ function run_sponge --inherit-variable sandbox --inherit-variable repo_root
             source '$repo_root'/conf.d/sponge_privacy.fish
             source '$repo_root'/conf.d/sponge_privacy.fish
             printf "%s\n" $sponge_regex_patterns' 2>/dev/null
+end
+
+section "sponge_privacy: every sponge event handler is attached"
+
+# sponge itself is installed by Fisher and absent from a plain checkout, so
+# four stub handlers stand in for it, and only the first is loaded beforehand:
+# that is what sponge's own `functions --query a b c d` line does on
+# fish >= 4.10. The events are what tells whether a handler is attached;
+# asking `functions -q` here would autoload it and always say yes.
+set -l stubs $sandbox/sponge-stubs
+mkdir -p $stubs $sandbox/handlers
+for pair in _sponge_on_prompt:fish_prompt _sponge_on_preexec:fish_preexec \
+    _sponge_on_postexec:fish_postexec _sponge_on_exit:fish_exit
+    set -l parts (string split : $pair)
+    printf '%s\n' "function $parts[1] --on-event $parts[2]" "    echo $parts[1]" end >$stubs/$parts[1].fish
+end
+set -l fired (env HOME=$sandbox/handlers XDG_CONFIG_HOME=$sandbox/handlers XDG_DATA_HOME=$sandbox/handlers \
+    TERM=xterm STUBS=$stubs CONFIG_REPO=$repo_root \
+    fish --no-config -i -c '
+        set -g sponge_version stub
+        set -p fish_function_path $STUBS $CONFIG_REPO/functions
+        functions --query _sponge_on_prompt
+        source $CONFIG_REPO/conf.d/sponge_privacy.fish
+        emit fish_preexec
+        emit fish_postexec
+        emit fish_prompt' 2>/dev/null)
+for handler in _sponge_on_prompt _sponge_on_preexec _sponge_on_postexec _sponge_on_exit
+    check "$handler runs on its event" 1 (count (string match -- $handler $fired))
 end
 
 set -l old_pat 'curl\s.*[Aa]uthorization:'

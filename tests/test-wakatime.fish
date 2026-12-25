@@ -4,7 +4,8 @@
 #
 # Coverage for conf.d/wakatime.fish: the postexec handler is registered only
 # when a wakatime CLI exists (resolved once, with a late retry for a $PATH that
-# config.fish extends after conf.d), and the handler honours
+# config.fish extends after conf.d), the entity is only ever a command fish
+# knows, and the handler honours
 # FISH_WAKATIME_DISABLED, DO_NOT_TRACK, DISABLE_TELEMETRY and
 # FISH_WAKATIME_PROJECT.
 #
@@ -31,6 +32,10 @@ for d in $stub_bin $late_bin
     chmod +x $d/wakatime
 end
 printf '%s\n' '#!/bin/sh' 'echo "$@" >>"$WK_LOG"' >$fake_home/.wakatime/wakatime-cli.stub
+
+# A command that is known only by its ~/ path.
+printf '%s\n' '#!/bin/sh' >$fake_home/my-tool
+chmod +x $fake_home/my-tool
 
 # A git work tree whose directory name stands in for a private repo name.
 set -l repo $sandbox/secret-client-repo
@@ -112,6 +117,30 @@ wk_wait
 check "control: the stub is invoked" true (test -s $log; and echo true; or echo false)
 check "control: outside a repo the project is Terminal" true (string match -q -- '*--project Terminal*' (cat $log); and echo true; or echo false)
 check "control: the first word is the entity" true (string match -q -- '*--entity ls*' (cat $log); and echo true; or echo false)
+
+# entity_for CMD: what the hook sends as the entity for the command line CMD.
+function entity_for --inherit-variable ok --inherit-variable log
+    run_wk $ok WK_CMD="$argv[1]"
+    wk_wait
+    string replace -r -- '^.*--entity ' '' (cat $log)
+end
+
+check "one leading assignment: the command is the entity" git (entity_for 'NAME=value git status')
+check "several leading assignments: the command is the entity" git (entity_for 'A=1 B_2=two git status')
+check "quoted assignment with spaces: the command is the entity" git (entity_for 'NAME="one ls two" git status')
+check "assignment from a substitution: the command is the entity" git (entity_for 'NAME=(echo one ls) git status')
+check "an unknown command word is not sent" unknown (entity_for 'no-such-command-here arg')
+check "an assignment before an unknown command is not sent" unknown (entity_for 'NAME=value no-such-command-here')
+check "a lone assignment is not sent" unknown (entity_for 'NAME=value')
+check "a quoted unknown word is not sent" unknown (entity_for '"one ls two" arg')
+check "a keyword is still the entity" if (entity_for 'if true; ls; end')
+check "a separator right after the command is not sent" ls (entity_for 'ls;pwd')
+check "a comment line before the command is skipped" ls (entity_for "# note"\n"ls -la")
+check "a command given as ~/path is still the entity" '~/my-tool' (entity_for '~/my-tool --flag')
+
+run_wk $ok WK_CMD='NAME=value exit'
+sleep 0.5
+check "exit after an assignment: nothing is sent" false (test -s $log; and echo true; or echo false)
 
 run_wk $ok WK_CWD=$repo
 wk_wait

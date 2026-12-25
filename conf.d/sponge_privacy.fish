@@ -42,6 +42,16 @@ if not set -q sponge_version
     return
 end
 
+#   ──────────────────── Attach sponge's event handlers ────────────────────
+
+# An event handler in functions/ only starts listening once it is loaded.
+# sponge loads its four with a single `functions --query a b c d`, which on
+# fish >= 4.10 stops at the first one it finds. Querying them one at a time
+# loads every handler on every fish version.
+for _handler in _sponge_on_prompt _sponge_on_preexec _sponge_on_postexec _sponge_on_exit
+    functions --query $_handler
+end
+
 #   ──────────────────── Layer 1: Static patterns ────────────────────
 
 set -l _privacy_patterns
