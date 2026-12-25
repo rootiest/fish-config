@@ -55,5 +55,16 @@ check "script: an inherited export is dropped" "0 UNSET" \
 check "environment off: an inherited value is left alone" .:/x \
     "$(_start $home script CDPATH=.:/x __fish_config_op_overrides_environment=off (_child CDPATH))"
 
+section "startup env: MANPATH keeps the system man pages"
+
+# An empty element in MANPATH stands for man's own default path.
+set -l man $home/.local/share/man
+check "unset: ours, then the default path" "$man:" "$(_start $home script (_child MANPATH))"
+check "an inherited value is kept" "$man:/opt/x/man:" \
+    "$(_start $home script MANPATH=/opt/x/man (_child MANPATH))"
+check "an inherited default position is kept" "$man::/opt/x/man" \
+    "$(_start $home script MANPATH=:/opt/x/man (_child MANPATH))"
+check "a nested shell adds nothing" "$man:" "$(_start $home script MANPATH=$man: (_child MANPATH))"
+
 command rm -rf $sandbox
 report

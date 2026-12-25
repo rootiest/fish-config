@@ -26,6 +26,9 @@ fish_add_path ~/Applications/depot_tools
 if not contains ~/.local/share/man $MANPATH
     set -gx MANPATH ~/.local/share/man $MANPATH
 end
+# An empty element stands for man's default path; without one, MANPATH
+# replaces that path and the system pages are gone.
+contains -- '' $MANPATH; or set -gxa MANPATH ''
 
 # Format man pages using bat (only if bat is installed)
 # Overriding $MANPAGER is opinionated (C3 overrides)
