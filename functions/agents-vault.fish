@@ -6,7 +6,8 @@
 #
 # DEPENDENCIES
 #   _agents_vault_dir, _agents_repo_slug, _agents_repo_local_slug,
-#   _agents_repo_ensure_symlink, _agents_repo_sync,
+#   _agents_repo_ensure_symlink, _agents_repo_merge_dir,
+#   _agents_vault_warn_kept, _agents_repo_sync,
 #   _agents_repo_install_tools, _agents_vault_bgpush, _agents_vault_prune_agy,
 #   _private_dir, _agents_vault_ensure_gitignore, git, hostname
 #
@@ -36,6 +37,12 @@
 #   and restore the same operation: on a new machine, clone the vault once
 #   and the first agents-vault run in any project relinks its memory
 #   automatically. No manifest and no batch restore step are involved.
+#
+#   When a live directory and the vault both hold memory (an agent was
+#   started without the wrapper, say), linking keeps both sides: a live file
+#   that differs from the vault's is saved beside it under a timestamped name
+#   (MEMORY.copy-20260102-030405.md) and named in a warning, which --silent
+#   does not hide. The live directory is only replaced after that succeeded.
 #
 #   Only curated memory is tracked. Session transcripts are excluded (tens
 #   of megabytes per project, growing per session). Paths are allowlisted,
@@ -652,7 +659,10 @@ function agents-vault --description 'track curated agent memory in a host-scoped
         # repin, which it does on its own for a link pointing elsewhere.
         # Removing it first would only widen the window in which a failure
         # leaves the project with no link at all.
-        if not _agents_repo_ensure_symlink "$claude_root/$mangled/memory" "$to/claude/memory" >/dev/null
+        set -l link_msg (_agents_repo_ensure_symlink "$claude_root/$mangled/memory" "$to/claude/memory")
+        set -l link_rc $status
+        _agents_vault_warn_kept $link_msg
+        if test $link_rc -ne 0
             if not git -C "$vault" mv "projects/$_flag_adopt" "projects/$cur" 2>/dev/null
                 command mv "$to" "$from"
             end
@@ -712,7 +722,9 @@ function agents-vault --description 'track curated agent memory in a host-scoped
             if test -n "$opath"; and test -d "$opath"
                 set -l m (string replace -a '/' '-' -- "$opath" | string replace -a '.' '-')
                 set -l msg (_agents_repo_ensure_symlink "$claude_root/$m/memory" "$entry/claude/memory")
-                if test $status -ne 0
+                set -l msg_rc $status
+                _agents_vault_warn_kept $msg
+                if test $msg_rc -ne 0
                     echo "$c_err""agents-vault: could not relink $eslug$c_reset" >&2
                     set restore_failed 1
                 else if test -n "$msg"
@@ -913,11 +925,12 @@ function agents-vault --description 'track curated agent memory in a host-scoped
             # always redundant with the $grc-driven echo just below.
             set -l gmsg (_agents_repo_ensure_symlink "$glive" "$gvault" 2>/dev/null)
             set -l grc $status
+            _agents_vault_warn_kept $gmsg
             if test $grc -ne 0
                 echo "$c_warn""agents-vault: could not link $glive; global memory not backed up$c_reset" >&2
             else if test -n "$gmsg"
                 set changed 1
-                test $verbose -eq 1; and echo "$c_ok$gmsg$c_reset"
+                test $verbose -eq 1; and echo "$c_ok$gmsg[-1]$c_reset"
             end
         end
     end
@@ -989,16 +1002,15 @@ function agents-vault --description 'track curated agent memory in a host-scoped
             # that reads as an entry; and never descended into by
             # `git add -A`, so a crash cannot leave junk to be committed
             # either. See --adopt above for the .git-is-not-a-directory
-            # fallback.
+            # fallback. Each one gets a name of its own inside the stash
+            # directory: an earlier one still there is a fold that did not
+            # finish, so it holds the only copy of something.
             set -l stash ""
+            set -l stash_dir "$vault/.migrate-stash"
+            test -d "$vault/.git"; and set stash_dir "$vault/.git/agents-vault-migrate-stash"
             if test -d "$entry"
-                if test -d "$vault/.git"
-                    set stash "$vault/.git/agents-vault-migrate-stash"
-                else
-                    set stash "$vault/.migrate-stash"
-                end
-                rm -rf "$stash"
-                if not command mv "$entry" "$stash"
+                set stash "$stash_dir/$slug-"(date +%Y%m%d-%H%M%S)-$fish_pid
+                if not mkdir -p "$stash_dir"; or not command mv -T "$entry" "$stash"
                     echo "$c_err""agents-vault: could not set aside the existing $slug entry$c_reset" >&2
                     echo "$c_err""  The migration was abandoned; $prev_slug was left as it was.$c_reset" >&2
                     return 1
@@ -1020,12 +1032,13 @@ function agents-vault --description 'track curated agent memory in a host-scoped
                 end
             end
             # The set-aside entry is folded back in rather than dropped.
-            # -n keeps everything the migrated entry already has, so this
-            # only ever adds what the destination held and the migrated
-            # entry lacks; origin is the one file both sides always have,
+            # The merge keeps everything the migrated entry already has and
+            # saves a file both sides hold differently (a devlog, say) under
+            # a second name; origin is the one file both sides always have,
             # so its history is appended by hand instead. Neither failing
-            # is fatal -- the memory and the rename have already landed,
-            # and losing a provenance note is not worth undoing that.
+            # is fatal -- the memory and the rename have already landed --
+            # but the set-aside entry is then kept and named, since it is
+            # the only copy of whatever did not make it across.
             #
             # Appended, not prepended, and that order is load-bearing:
             # --restore reads the *first* "path:" line out of origin, and
@@ -1035,8 +1048,16 @@ function agents-vault --description 'track curated agent memory in a host-scoped
             if test -n "$stash"
                 test -f "$stash/origin"
                 and command cat "$stash/origin" >>"$entry/origin" 2>/dev/null
-                command cp -r --update=none "$stash/." "$entry/" 2>/dev/null
-                rm -rf "$stash"
+                and rm -f "$stash/origin"
+                set -l fold_msg (_agents_repo_merge_dir "$stash" "$entry" 2>/dev/null)
+                set -l fold_rc $status
+                _agents_vault_warn_kept $fold_msg
+                if test $fold_rc -eq 0
+                    rm -rf "$stash"
+                    rmdir "$stash_dir" 2>/dev/null
+                else
+                    echo "$c_warn""agents-vault: could not fold the previous $slug entry into the migrated one; it is kept at $stash$c_reset" >&2
+                end
             end
             printf 'renamed: %s → %s (%s)\n' "$prev_slug" "$slug" (date -I) >>"$entry/origin"
             # Only a link is dropped here, and only so the relink below has
@@ -1048,8 +1069,8 @@ function agents-vault --description 'track curated agent memory in a host-scoped
             # outcome, but it says so on stderr in rm's own voice, so a
             # --silent run that succeeded printed what reads as an error.
             # The directory case needs no removal anyway:
-            # _agents_repo_ensure_symlink copies a populated live directory
-            # into the vault without clobbering before it replaces it.
+            # _agents_repo_ensure_symlink merges a populated live directory
+            # into the vault, keeping both sides, before it replaces it.
             #
             # A stray *regular* file at $live is left alone too, and that is
             # deliberate rather than an oversight in the test. Nothing this
@@ -1090,13 +1111,14 @@ function agents-vault --description 'track curated agent memory in a host-scoped
         # $link_rc below in this function's own voice.
         set -l link_msg (_agents_repo_ensure_symlink "$live" "$vmem" 2>/dev/null)
         set -l link_rc $status
+        _agents_vault_warn_kept $link_msg
         if test $link_rc -ne 0
             echo "$c_err""agents-vault: could not link $live$c_reset" >&2
             return 1
         end
         if test -n "$link_msg"
             set changed 1
-            test $verbose -eq 1; and echo "$c_ok$link_msg$c_reset"
+            test $verbose -eq 1; and echo "$c_ok$link_msg[-1]$c_reset"
         end
 
         if not test -f "$entry/origin"

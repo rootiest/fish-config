@@ -215,6 +215,91 @@ check "adoption imports live-only file" live-only (cat $a/vault/liveonly.md)
 check "adoption keeps vault-only file" vault-only (cat $a/vault/vaultonly.md)
 check "adoption replaced dir with link" true (test -L $a/live/memory; and echo true; or echo false)
 
+set -l kept $a/vault/shared.copy-*.md
+check "adoption saves the differing live file beside it" live-version (cat $kept)
+check "adoption leaves nothing set aside" memory (command ls -A $a/live | string collect)
+
+# A second round (the link was lost and the directory written again) does not
+# copy a difference that an earlier run already saved.
+command rm -f $a/live/memory
+mkdir -p $a/live/memory
+echo live-version >$a/live/memory/shared.md
+echo live-only >$a/live/memory/liveonly.md
+set -l again (_agents_repo_ensure_symlink $a/live/memory $a/vault)
+check "second adoption makes no further copy" 1 (count $a/vault/shared.copy-*.md)
+check "second adoption only reports the link" 1 (count $again)
+
+# A failure at any step leaves the live directory where it was, and the next
+# run completes without piling up copies.
+for step in cp mv ln
+    set -l b (mktemp -d)
+    set -ga TMPDIRS $b
+    mkdir -p $b/vault $b/live/memory/deep
+    echo vault-version >$b/vault/shared.md
+    echo live-version >$b/live/memory/shared.md
+    echo nested >$b/live/memory/deep/note.md
+    # The last step of each kind: cp fails on the nested file, after the
+    # differing one is saved; mv only when setting the directory aside.
+    set -l at $b/live/memory/deep/note.md
+    test $step = mv; and set at memory.old-
+    test $step = ln; and set at $b/live/memory
+    set -l bpath $PATH
+    set PATH (failing_shim $step $at) $PATH
+    _agents_repo_ensure_symlink $b/live/memory $b/vault >/dev/null 2>&1
+    set -l brc $status
+    set PATH $bpath
+    check "failing $step: returns 1" 1 "$brc"
+    check "failing $step: live directory still real" false (test -L $b/live/memory; and echo true; or echo false)
+    check "failing $step: live files intact" "live-version nested" (cat $b/live/memory/shared.md $b/live/memory/deep/note.md | string join ' ')
+    check "failing $step: vault copy intact" vault-version (cat $b/vault/shared.md)
+    _agents_repo_ensure_symlink $b/live/memory $b/vault >/dev/null
+    check "failing $step: retry links" 0 $status
+    check "failing $step: retry has one copy" 1 (count $b/vault/shared.copy-*.md)
+    check "failing $step: retry has both versions" "live-version vault-version" (cat $b/vault/shared.copy-*.md $b/vault/shared.md | string join ' ')
+    check "failing $step: retry has the nested file" nested (cat $b/live/memory/deep/note.md)
+end
+
+#   ───────────────────────────── merge_dir ───────────────────────────────
+echo ""
+echo "== _agents_repo_merge_dir =="
+
+set -l m (mktemp -d)
+set -ga TMPDIRS $m
+mkdir -p $m/src/sub $m/src/clash $m/dest/sub
+echo same >$m/src/same.md
+echo same >$m/dest/same.md
+echo hidden >$m/src/.hidden
+echo odd >$m/src/"odd
+name.md"
+echo one >$m/src/sub/n.md
+echo two >$m/dest/sub/n.md
+echo inside >$m/src/clash/f.md
+echo a-file >$m/dest/clash
+echo plain >$m/src/noext
+echo other >$m/dest/noext
+ln -s /nonexistent/elsewhere $m/src/dangling
+set -l src_before (count $m/src/* $m/src/.*)
+set -l mout (_agents_repo_merge_dir $m/src $m/dest)
+check "merge: exits 0" 0 $status
+check "merge: one line per differing entry" 3 (count $mout)
+check "merge: identical file not copied" 0 (count $m/dest/same.copy-*)
+check "merge: dot-led file copied" hidden (cat $m/dest/.hidden)
+check "merge: name with a newline copied" odd (cat $m/dest/"odd
+name.md")
+check "merge: nested difference keeps the original" two (cat $m/dest/sub/n.md)
+check "merge: nested difference saved beside it" one (cat $m/dest/sub/n.copy-*.md)
+check "merge: directory against a file keeps the file" a-file (cat $m/dest/clash)
+check "merge: directory against a file saved whole" inside (cat $m/dest/clash.copy-*/f.md)
+check "merge: name without an extension" plain (cat $m/dest/noext.copy-*)
+check "merge: dangling link copied as a link" /nonexistent/elsewhere (readlink $m/dest/dangling)
+check "merge: source untouched" $src_before (count $m/src/* $m/src/.*)
+set mout (_agents_repo_merge_dir $m/src $m/dest)
+check "merge: second run exits 0" 0 $status
+check "merge: second run has nothing to say" "" "$mout"
+check "merge: second run adds nothing" 3 (count $m/dest/*.copy-* $m/dest/sub/*.copy-*)
+_agents_repo_merge_dir $m/src $m/nope 2>/dev/null
+check "merge: refuses a missing destination" 1 $status
+
 # Repins a link that points somewhere else.
 set -l p (mktemp -d)
 set -ga TMPDIRS $p
@@ -222,6 +307,17 @@ mkdir -p $p/one $p/two
 ln -s $p/one $p/link
 _agents_repo_ensure_symlink $p/link $p/two >/dev/null
 check "repins a wrong link" (path resolve $p/two) (path resolve $p/link)
+
+#   ─────────────────────────── warn_kept ─────────────────────────────────
+echo ""
+echo "== _agents_vault_warn_kept =="
+
+set -l wmsg "→ Kept both versions of a.md: the other one is /v/a.copy-1.md" "→ Linked memory → /v"
+set -l wout (_agents_vault_warn_kept $wmsg 2>&1)
+check "warn_kept: only the kept file" 1 (count $wout)
+check "warn_kept: names it" true (string match -q '*a.copy-1.md*' -- "$wout"; and echo true; or echo false)
+check "warn_kept: on stderr" "" (_agents_vault_warn_kept $wmsg 2>/dev/null | string collect)
+check "warn_kept: silent without one" "" (_agents_vault_warn_kept 2>&1 | string collect)
 
 #   ─────────────────────────── sync policy ───────────────────────────────
 echo ""
@@ -447,6 +543,98 @@ popd >/dev/null
 
 check "link failure: agents-vault exits 1" 1 "$rc"
 check "link failure: no link was left behind" false (test -L $croot3/$mangled3/memory; and echo true; or echo false)
+
+set -e __fish_agent_vault_dir
+set -e __fish_agent_vault_claude_root
+
+#   ─────────────── memory on both sides is never dropped ─────────────────
+echo ""
+echo "== agents-vault (live and vault memory differ) =="
+
+set -l kroot (mktemp -d)
+set -ga TMPDIRS $kroot
+set -l kc $kroot/projects
+set -g __fish_agent_vault_dir $kroot/agent-vault
+set -g __fish_agent_vault_claude_root $kc
+set -l kp (new_repo https://git.rootiest.dev/rootiest/both.git)
+set -l kmem $kc/(string replace -ra '[^a-zA-Z0-9]' '-' -- $kp)/memory
+set -l kentry $kroot/agent-vault/projects/git.rootiest.dev-rootiest-both
+mkdir -p $kmem $kentry/claude/memory
+echo banked >$kentry/claude/memory/MEMORY.md
+echo fresh >$kmem/MEMORY.md
+
+set -l kerr $kroot/err
+pushd $kp >/dev/null
+agents-vault --silent 2>$kerr
+set -l krc $status
+popd >/dev/null
+check "both sides: exits 0" 0 "$krc"
+check "both sides: vault text kept" banked (cat $kentry/claude/memory/MEMORY.md)
+check "both sides: live text kept" fresh (cat $kentry/claude/memory/MEMORY.copy-*.md)
+check "both sides: reachable from the live path" 2 (count $kmem/*.md)
+check "both sides: warns even with --silent" true (string match -q '*Kept both versions of MEMORY.md*' -- (cat $kerr); and echo true; or echo false)
+check "both sides: committed" "" (git -C $kroot/agent-vault status --porcelain | string collect)
+pushd $kp >/dev/null
+set -l kagain (agents-vault 2>&1)
+popd >/dev/null
+check "both sides: second run is silent" "" "$kagain"
+
+# The global memory directory goes through the same path.
+set -l khome $__fish_agent_vault_claude_home
+set -g __fish_agent_vault_claude_home $kroot/claude
+mkdir -p $kroot/claude/memory $kroot/agent-vault/global/claude/memory
+echo gbanked >$kroot/agent-vault/global/claude/memory/g.md
+echo gfresh >$kroot/claude/memory/g.md
+pushd $kp >/dev/null
+agents-vault --silent 2>$kerr
+popd >/dev/null
+check "global memory: both versions kept" "gbanked gfresh" (cat $kroot/claude/memory/g.md $kroot/claude/memory/g.copy-*.md | string join ' ')
+check "global memory: warns" true (string match -q '*Kept both versions of g.md*' -- (cat $kerr); and echo true; or echo false)
+set -g __fish_agent_vault_claude_home $khome
+
+# A slug change onto an entry with no memory but devlogs of its own: both
+# versions of a devlog survive the fold, and a fold that fails keeps the
+# set-aside entry, also through a later migration.
+for mode in ok fail
+    set -l mig (new_repo)
+    set -l migmem $kc/(string replace -ra '[^a-zA-Z0-9]' '-' -- $mig)/memory
+    mkdir -p $migmem $mig/AGENTS/devlogs
+    echo note >$migmem/n.md
+    echo mine >$mig/AGENTS/devlogs/log.md
+    pushd $mig >/dev/null
+    agents-vault --silent
+    popd >/dev/null
+    set -l dst $kroot/agent-vault/projects/git.rootiest.dev-rootiest-fold$mode
+    mkdir -p $dst/agents/devlogs
+    echo theirs >$dst/agents/devlogs/log.md
+    git -C $mig remote add origin https://git.rootiest.dev/rootiest/fold$mode.git
+    set -l foldpath $PATH
+    test $mode = fail; and set PATH (failing_shim cp migrate-stash) $PATH
+    pushd $mig >/dev/null
+    agents-vault --silent 2>$kerr
+    set -l foldrc $status
+    popd >/dev/null
+    set PATH $foldpath
+    check "fold $mode: exits 0" 0 "$foldrc"
+    check "fold $mode: memory migrated" note (cat $dst/claude/memory/n.md)
+    check "fold $mode: own devlog kept" mine (cat $dst/agents/devlogs/log.md)
+    set -l stashes $kroot/agent-vault/.git/agents-vault-migrate-stash/*
+    if test $mode = ok
+        check "fold ok: other devlog saved beside it" theirs "$(cat $dst/agents/devlogs/log.copy-*.md)"
+        check "fold ok: no stash left" 0 (count $stashes)
+    else
+        check "fold fail: stash kept" theirs "$(cat $stashes/agents/devlogs/log.md)"
+        check "fold fail: says where" true (string match -q "*kept at $stashes*" -- (cat $kerr); and echo true; or echo false)
+        # Migrate once more; the kept stash must survive it.
+        mkdir -p $kroot/agent-vault/projects/git.rootiest.dev-rootiest-again
+        echo o >$kroot/agent-vault/projects/git.rootiest.dev-rootiest-again/origin
+        git -C $mig remote set-url origin https://git.rootiest.dev/rootiest/again.git
+        pushd $mig >/dev/null
+        agents-vault --silent
+        popd >/dev/null
+        check "fold fail: stash survives the next migration" theirs "$(cat $stashes/agents/devlogs/log.md)"
+    end
+end
 
 set -e __fish_agent_vault_dir
 set -e __fish_agent_vault_claude_root

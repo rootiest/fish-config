@@ -526,6 +526,14 @@ The `claude`/`agy` wrappers sync both on every launch. See
 `__fish_agent_vault_autopush` in Section 7 for its one user-facing
 configuration variable; command-line usage for both tools is in Section 5.
 
+A live memory directory becomes a symlink into the vault. When it already
+holds files of its own (an agent was started without the wrapper, or the
+vault was just cloned), linking merges it and keeps both sides: a file that
+differs from the vault's is saved beside it under a timestamped name, such as
+`MEMORY.copy-20260102-030405.md`, and a warning names it. Compare the two,
+keep what you want in the original, and delete the copy. If any step fails,
+the live directory stays where it was and the next run tries again.
+
 A project's `AGENTS/` repository has no remote, so `agents-vault` also
 copies its `AGENTS/devlogs/` — the handoff documents and the backups saved
 beside them — into the project's vault entry, under `agents/devlogs/`.
