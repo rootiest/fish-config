@@ -22,10 +22,10 @@ printf '%s\n' '#!/bin/bash' \
     'paths= skip= mine=' \
     'for a in "$@"; do' \
     '    case $a in -d) exit 0 ;; esac' \
-    '    if [ -n "$skip" ]; then skip=; continue; fi' \
+    '    if [ -n "$skip" ]; then skip=; case $a in -*) ;; *) continue ;; esac; fi' \
     '    case $a in' \
     '        --stdin) paths=; break ;;' \
-    '        --sort | -s | -ls | -L) skip=1 ;;' \
+    '        --sort | -s | -ls | -L | --color | --icons | -F) skip=1 ;;' \
     '        -*) ;;' \
     '        *) paths="$paths[$a]" ;;' \
     '    esac' \
@@ -56,6 +56,9 @@ section "ls: interactive, stdin not a terminal"
 
 check "a bare ls lists the current directory" "eza: [.]" "$(_run -i 'ls' </dev/null)"
 check "options alone still list the current directory" "eza: [.]" "$(_run -i 'ls --sort size -ls name -L 2' </dev/null)"
+check "a value after a space is not a path" "eza: [.]" "$(_run -i 'ls --color always -F auto' </dev/null)"
+check "an optional value may be left out" "eza: [.]" "$(_run -i 'ls --icons --sort size' </dev/null)"
+check "the directory is not taken as an option's value" "eza: [.]" "$(_run -i 'ls --icons' </dev/null)"
 check "a path is passed on alone" "eza: [sub]" "$(_run -i 'ls --sort size sub' </dev/null)"
 check "a path after -- is passed on alone" "eza: [sub]" "$(_run -i 'ls -- sub' </dev/null)"
 check "--stdin still reads names" "stdin: one" "$(echo one | _run -i 'ls --stdin')"

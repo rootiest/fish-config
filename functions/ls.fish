@@ -60,20 +60,27 @@ function ls --description 'List all files'
             set -l no_path 1
             set -l is_value 0
             for i in (seq (count $argv))
-                if test $is_value -eq 1
-                    set is_value 0
+                set -l after_option $is_value
+                set is_value 0
+                if test $after_option -eq 1; and not string match -q -- '-*' $argv[$i]
+                    continue
                 else if test "$argv[$i]" = --
                     set -q argv[(math $i + 1)]; and set no_path 0
                     break
-                else if string match -rq '^(--(level|width|ignore-glob|sort|time|time-style)|-[^-LwIst]*[LwIst])$' -- $argv[$i]
-                    # The next argument is this option's value, not a path.
+                else if string match -rq '^(--(level|width|ignore-glob|sort|time|time-style|colou?r|colou?r-scale|colou?r-scale-mode|icons|hyperlink|absolute|classify)|-[^-LwIstF]*[LwIstF])$' -- $argv[$i]
+                    # A word after this option is its value, not a path. Some
+                    # of the values are optional, so another option may follow.
                     set is_value 1
                 else if string match -rq '^(--stdin$|[^-]|-?$)' -- $argv[$i]
                     set no_path 0
                     break
                 end
             end
-            test $no_path -eq 1; and set -a argv .
+            if test $no_path -eq 1
+                # -- keeps a trailing --icons from taking the . as its value.
+                contains -- -- $argv; or set -a argv --
+                set -a argv .
+            end
         end
 
         eza --long --all --icons --color=auto --color-scale=all --color-scale-mode=gradient --git --extended --octal-permissions --header $__ls_eza_flags $argv
