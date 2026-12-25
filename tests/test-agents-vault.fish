@@ -259,6 +259,89 @@ for step in cp mv ln
     check "failing $step: retry has the nested file" nested (cat $b/live/memory/deep/note.md)
 end
 
+# Another launch links the same directory at the same time. A shim plays its
+# part at the critical moment: it runs a script, then the real command.
+function meddling_shim --argument-names name match script
+    set -l d (mktemp -d)
+    set -ga TMPDIRS $d
+    printf '%s\n' \
+        '#!/bin/sh' \
+        "case \"\$*\" in *$match*) $script ;; esac" \
+        "exec "(command -s $name)" \"\$@\"" >$d/$name
+    chmod +x $d/$name
+    printf '%s\n' $d
+end
+
+# <case> <command> <script>; $v and $l are the vault and the live directory.
+for case in \
+    "copy fails|cp|echo other >\$v/shared.copy-20260102-030405.md; exit 1" \
+    "same copy name|cp|echo other >\$v/shared.copy-20260102-030405.md" \
+    "same new file|cp|echo other >\$v/new.md" \
+    "late write|mv|echo late >\$l/late.md; echo changed >\$l/new.md" \
+    "link made first|mv|/bin/mv \"\$@\"; ln -s \$v \$l; exit 0"
+    set -l part (string split '|' -- $case)
+    set -l b (mktemp -d)
+    set -ga TMPDIRS $b
+    set -l v $b/vault
+    set -l l $b/live/memory
+    mkdir -p $v $l
+    echo vault-version >$v/shared.md
+    echo live-version >$l/shared.md
+    echo mine >$l/new.md
+    set -l match shared.md
+    test "$part[1]" = "same new file"; and set match new.md
+    test $part[2] = mv; and set match memory.old-
+    set -l bpath $PATH
+    set -l script (string replace -a '$v' $v -- $part[3] | string replace -a '$l' $l)
+    set PATH (meddling_shim $part[2] $match $script) (meddling_shim date + "echo 20260102-030405; exit 0") $PATH
+    _agents_repo_ensure_symlink $l $v >/dev/null 2>&1
+    set -l brc $status
+    set PATH $bpath
+    set -l all (cat $v/*.md | sort | string join ' ')
+    switch $part[1]
+        case "copy fails"
+            check "$part[1]: returns 1" 1 $brc
+            check "$part[1]: the other launch's copy survives" "mine other vault-version" $all
+            check "$part[1]: live file intact" live-version (cat $l/shared.md)
+        case "same copy name"
+            check "$part[1]: returns 0" 0 $brc
+            check "$part[1]: all versions kept" "live-version mine other vault-version" $all
+        case "same new file"
+            check "$part[1]: returns 0" 0 $brc
+            check "$part[1]: all versions kept" "live-version mine other vault-version" $all
+            check "$part[1]: the first one keeps the name" other (cat $v/new.md)
+        case "late write"
+            check "$part[1]: returns 0" 0 $brc
+            check "$part[1]: nothing lost" "changed late live-version mine vault-version" $all
+        case "link made first"
+            check "$part[1]: returns 0" 0 $brc
+            check "$part[1]: nothing lost" "live-version mine vault-version" $all
+            check "$part[1]: no link inside the vault" "" (find $v -type l | string collect)
+    end
+    check "$part[1]: no temporary file left" "" (find $b -name '.merge-*' | string collect)
+    if test $brc -eq 0
+        check "$part[1]: linked" $v (readlink $l)
+        check "$part[1]: nothing set aside" memory (command ls -A $b/live | string collect)
+    end
+end
+
+# What was written meanwhile cannot be merged: the link stays, the directory
+# is kept, and the output names it.
+set -l b (mktemp -d)
+set -ga TMPDIRS $b
+mkdir -p $b/vault $b/live/memory
+echo note >$b/live/memory/n.md
+set -l bpath $PATH
+set PATH (meddling_shim mv memory.old- "echo late >$b/live/memory/late.md") (failing_shim cp late.md) $PATH
+set -l bout (_agents_repo_ensure_symlink $b/live/memory $b/vault 2>/dev/null)
+set -l brc $status
+set PATH $bpath
+check "late write fails: returns 0" 0 $brc
+check "late write fails: linked" $b/vault (readlink $b/live/memory)
+check "late write fails: directory kept" late (cat $b/live/memory.old-*/late.md)
+check "late write fails: output names it" true (string match -q "→ Kept both versions of memory*memory.old-*" -- $bout[1]; and echo true; or echo false)
+functions -e meddling_shim
+
 #   ───────────────────────────── merge_dir ───────────────────────────────
 echo ""
 echo "== _agents_repo_merge_dir =="

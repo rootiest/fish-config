@@ -29,6 +29,7 @@
 #   beside it under a timestamped name (see _agents_repo_merge_dir). The
 #   directory is only removed once the merge is complete and the link is in
 #   place; when any step before that fails, it stays where it was.
+#   Several launches may do this at the same time without losing a file.
 #
 # ARGUMENTS
 #   link    Path that should become the symlink
@@ -77,11 +78,21 @@ function _agents_repo_ensure_symlink --argument-names link target
     end
 
     mkdir -p (path dirname "$link"); or return 1
-    if not ln -s "$target" "$link"
+    # -T: when another launch made the link meanwhile, fail instead of adding
+    # a link inside <target>. The result is then the one wanted here.
+    if not ln -sT "$target" "$link"
+        and test "$(path resolve "$link")" != "$(path resolve "$target")"
         test -n "$aside"; and command mv -T "$aside" "$link"
         return 1
     end
-    # Everything in it is in <target> by now, so a failure here loses nothing.
-    test -n "$aside"; and rm -rf "$aside"
+    if test -n "$aside"
+        # Merged again for what an agent wrote while the first merge ran.
+        # The link is right either way, so a failure only keeps the directory.
+        if _agents_repo_merge_dir "$aside" "$target"
+            rm -rf "$aside"
+        else
+            echo "→ Kept both versions of "(path basename "$link")": the other one is $aside"
+        end
+    end
     echo "→ Linked "(path basename "$link")" → $target"
 end

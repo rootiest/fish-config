@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # CLASSIFICATION
-#   self-limiting(rm,mkdir), bypasses-shadow(cp)
+#   self-limiting(rm,mkdir), bypasses-shadow(cp,mv)
 #
 # SYNOPSIS
 #   _agents_repo_merge_dir <src> <dest>
@@ -19,6 +19,11 @@
 #   caller can safely drop <src> after a success and simply retry after a
 #   failure. A retry does not pile up copies: a differing entry that an
 #   earlier run already saved is recognized and skipped.
+#
+#   Every copy is made under a name of its own and then moved into place
+#   without overwriting. Several runs may therefore merge the same directory
+#   at once (agents started together): none of them removes or replaces what
+#   another one saved, even when its own copy fails halfway.
 #
 #   Dot-led names are included. Symlinks are copied as links, never followed.
 #
@@ -52,6 +57,7 @@ function _agents_repo_merge_dir --argument-names src dest
             return 1
         end
 
+        set -l tmp "$dest/$rel.merge-$fish_pid.tmp"
         set -l entries "$src/$rel"* "$src/$rel".*
         for e in $entries
             set -l name (path basename -- "$e" | string collect)
@@ -61,14 +67,20 @@ function _agents_repo_merge_dir --argument-names src dest
 
             if not test -e "$out" -o -L "$out"
                 if test $is_dir -eq 1
-                    mkdir "$out"; or return 1
+                    mkdir -p "$out"; or return 1
                     set -a dirs "$rel$name/"
-                else if not command cp -RP -- "$e" "$out"
-                    # A partial file must not pass for the dest's own version.
-                    rm -f "$out"
+                    continue
+                end
+                rm -rf "$tmp"
+                if not command cp -RP -- "$e" "$tmp"
+                    rm -rf "$tmp"
                     return 1
                 end
-                continue
+                command mv -nT -- "$tmp" "$out" 2>/dev/null
+                test -e "$tmp" -o -L "$tmp"; or continue
+                # Another run put a file there meanwhile: both sides have it.
+                rm -rf "$tmp"
+                test -e "$out" -o -L "$out"; or return 1
             end
             if test $is_dir -eq 1; and test -d "$out"; and not test -L "$out"
                 set -a dirs "$rel$name/"
@@ -92,15 +104,25 @@ function _agents_repo_merge_dir --argument-names src dest
             end
             test $same -eq 1; and continue
 
+            rm -rf "$tmp"
+            if not command cp -RP -- "$e" "$tmp"
+                rm -rf "$tmp"
+                return 1
+            end
             set -l keep "$dest/$rel$stem.copy-$stamp$ext"
             set -l n 1
-            while test -e "$keep" -o -L "$keep"
+            while true
+                if not test -e "$keep" -o -L "$keep"
+                    command mv -nT -- "$tmp" "$keep" 2>/dev/null
+                    test -e "$tmp" -o -L "$tmp"; or break
+                    # Still here though the name is free: a real failure.
+                    if not test -e "$keep" -o -L "$keep"
+                        rm -rf "$tmp"
+                        return 1
+                    end
+                end
                 set n (math $n + 1)
                 set keep "$dest/$rel$stem.copy-$stamp-$n$ext"
-            end
-            if not command cp -RP -- "$e" "$keep"
-                rm -rf "$keep"
-                return 1
             end
             echo "→ Kept both versions of $rel$name: the other one is $keep"
         end
