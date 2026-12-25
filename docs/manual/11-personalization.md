@@ -48,8 +48,8 @@ passwords, and personal identifiers.
 Store paths and variables specific to one machine — things that would be
 wrong on any other system.
 
-    # CDPATH — directories searched by cd
-    set -gx CDPATH . /home/youruser/projects /home/youruser
+    # CDPATH — directories searched by cd (-u: never exported to scripts)
+    set -gu CDPATH . /home/youruser/projects /home/youruser
 
     # Path to your shared .gitignore boilerplate
     set -gx GITIGNORE_BOILERPLATE ~/.config/git/gitignore_boilerplate

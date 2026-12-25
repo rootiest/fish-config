@@ -214,9 +214,18 @@ end
 # Additionally, directories inside the CWD will still take precedence over CDPATH,
 # so if you have a directory named 'myproject' in the current directory,
 # running 'cd myproject' will take you there instead of $HOME/projects/myproject.
+#
+# It belongs to the interactive shell alone, so it is never exported: bash and
+# sh scripts honour an inherited CDPATH too, and there `cd sub` prints a path
+# and can land outside the current directory. Scripts also drop a value
+# exported by a parent process.
 # CDPATH injection is opinionated (C3 overrides)
 if __fish_config_op_enabled (status basename) cdpath
-    set -gx CDPATH . $HOME/projects $HOME
+    if status is-interactive
+        set -gu CDPATH . $HOME/projects $HOME
+    else if set -qg CDPATH
+        set -eg CDPATH
+    end
 end
 
 #   ──────────────────────────── Bootstrap Fisher ──────────────────────────

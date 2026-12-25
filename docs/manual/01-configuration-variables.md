@@ -104,7 +104,7 @@ plugins, and the output of external tools that colour themselves. Export it from
 |---|---|---|
 | `GPG_TTY` | `$(tty)` | ensures GPG passphrase prompts work; interactive shells with a tty only |
 | `CLAUDE_CODE_NO_FLICKER` | `1` | suppress terminal flicker in Claude Code (C3 overrides) |
-| `CDPATH` | `. ~/projects ~` | |
+| `CDPATH` | `. ~/projects ~` | interactive shells only and not exported, so scripts and other programs never see it |
 | `__fish_ctrl_arrow_motion` | (unset → token) | set `-U` to `word` for Ctrl+Left/Right stops at each `/` and `.` (see Section 3, Key Bindings) |
 | `__fish_empty_enter_git` | (unset → on) | set `-U` to `off` to drop `git status -sb` from the empty-Enter listing in git repos (see Section 3, Key Bindings) |
 
