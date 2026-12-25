@@ -297,6 +297,13 @@ When a directory is skipped for this reason, `agents-init` prints a
 warning naming the file and explaining why, rather than staying silent
 about a directory it chose not to touch.
 
+A symlink the project tracks is the project's own as well, in both modes
+and whatever `.gitignore` holds: `CLAUDE.md` pointing at `AGENTS.md`, or
+`AGENTS.md` pointing at `docs/agents.md`, is neither removed nor repointed.
+In private mode, a tracked `AGENTS.md` symlink means its directory is left
+as it is, with a warning. Only a link that points into `AGENTS/` is treated
+as one `agents-init` made, tracked or not.
+
 This rule, and the scenario tables below, describe private mode. Public
 mode never adopts a real `AGENTS.md` at all, whatever `.gitignore` holds.
 A real `CLAUDE.md` it finds is left alone when tracked; an untracked one
@@ -308,10 +315,11 @@ is treated as private and becomes that directory's `AGENTS.local.md`.
 Every combination of what a directory can hold, laid out directly. "No"
 in the tracked column also covers a tracked file in a project with no
 populated `.gitignore` (the bootstrap case, above) — both behave the same
-way. Whenever the tracked column reads "Yes", that reason always wins
-over the identical-or-different comparison below it, and the warning
-printed names the file as tracked rather than as differing — the outcome
-(left alone) is the same either way, only the explanation differs.
+way; for a symlink, `.gitignore` plays no part. Whenever the tracked
+column reads "Yes", that reason always wins over the
+identical-or-different comparison below it, and the warning printed names
+the file as tracked rather than as differing — the outcome (left alone) is
+the same either way, only the explanation differs.
 
 Settling a directory for the first time — a real `AGENTS.md`, a real
 `CLAUDE.md`, both, or neither, discovered fresh:
@@ -327,6 +335,10 @@ Settling a directory for the first time — a real `AGENTS.md`, a real
     Both, different content           n/a                    Neither touched; warns, resolve by hand.
     Mirror has CLAUDE.md (real)       n/a                    Flipped in place: renamed, nothing lost.
     Correct AGENTS.md symlink exists  n/a                    Nothing happens -- already settled.
+    AGENTS.md symlink elsewhere       No                     Repointed at AGENTS/.
+    AGENTS.md symlink elsewhere       Yes                    Directory left exactly as it is; warns.
+    CLAUDE.md symlink (any mode)      No                     Removed.
+    CLAUDE.md symlink (any mode)      Yes                    Kept, unless it points into AGENTS/.
 
 A new real file appearing after a directory's mirror has already settled
 — an agent's own `/init`-style command, for instance, writing a fresh

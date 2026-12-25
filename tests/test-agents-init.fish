@@ -243,6 +243,70 @@ check "containment: ordinary subdir still discovered" own-docs (cat $e4/AGENTS/v
 check "containment: ordinary subdir linked" ../AGENTS/vendor/AGENTS.md (readlink $e4/vendor/AGENTS.md)
 
 echo ""
+echo "== agents-init: symlinks the project tracks =="
+
+# CLAUDE.md -> AGENTS.md, at the root and below it, public mode (the default).
+set -l t1 (new_repo)
+mkdir -p $t1/sub
+echo team-rules >$t1/AGENTS.md
+echo sub-rules >$t1/sub/AGENTS.md
+ln -s AGENTS.md $t1/CLAUDE.md
+ln -s AGENTS.md $t1/sub/CLAUDE.md
+git -C $t1 add -A
+git -C $t1 commit -qm init
+pushd $t1 >/dev/null
+for run in first second
+    agents-init --quiet >/dev/null 2>&1
+    check "tracked links, public, $run run: exits 0" 0 $status
+    check "tracked links, public, $run run: nothing tracked changed" "" (git diff --name-status HEAD | string collect)
+end
+popd >/dev/null
+
+# AGENTS.md -> docs/agents.md, private mode, with and without a .gitignore.
+for gi in "" "*.log"
+    set -l t2 (new_repo)
+    mkdir -p $t2/docs
+    echo team-rules >$t2/docs/agents.md
+    ln -s docs/agents.md $t2/AGENTS.md
+    ln -s docs/agents.md $t2/CLAUDE.md
+    test -n "$gi"; and echo $gi >$t2/.gitignore
+    git -C $t2 add -A
+    git -C $t2 commit -qm init
+    pushd $t2 >/dev/null
+    for run in first second
+        agents-init --private --quiet >/dev/null 2>&1
+        check "tracked link, private, $run run: exits 0" 0 $status
+        check "tracked link, private, $run run: AGENTS.md still points home" docs/agents.md (readlink AGENTS.md)
+        check "tracked link, private, $run run: CLAUDE.md still points home" docs/agents.md (readlink CLAUDE.md)
+    end
+    set -l terr (_agents_init_sync_instructions $t2 $t2/AGENTS . 2>&1 >/dev/null | string collect)
+    check "tracked link, private: says so" true (string match -q '*AGENTS.md is a symlink tracked by git*' -- "$terr"; and echo true; or echo false)
+    check "tracked link, private: only .gitignore changed" "" (git diff --name-only HEAD | string match -v .gitignore | string collect)
+    # Migrating to public mode later leaves the link alone as well.
+    echo private-rules >AGENTS/AGENTS.md
+    agents-init --public --silent >/dev/null 2>&1
+    check "tracked link, migrated: still points home" docs/agents.md (readlink AGENTS.md)
+    check "tracked link, migrated: its target is untouched" team-rules (cat docs/agents.md)
+    popd >/dev/null
+end
+
+# Private mode with only CLAUDE.md as a tracked link: it stays, and AGENTS.md
+# is wired as usual.
+set -l t3 (new_repo)
+ln -s AGENTS.md $t3/CLAUDE.md
+printf '%s\n' AGENTS/ AGENTS.md >$t3/.gitignore
+git -C $t3 add -A
+git -C $t3 commit -qm init
+mkdir -p $t3/AGENTS
+echo private-rules >$t3/AGENTS/AGENTS.md
+pushd $t3 >/dev/null
+agents-init --silent 2>/dev/null
+popd >/dev/null
+check "tracked CLAUDE.md link, private: kept" AGENTS.md (readlink $t3/CLAUDE.md)
+check "tracked CLAUDE.md link, private: leads to the rules" private-rules (cat $t3/CLAUDE.md)
+check "tracked CLAUDE.md link, private: nothing tracked changed" "" (git -C $t3 diff --name-status HEAD | string collect)
+
+echo ""
 echo "== agents-init: non-git root syncs only itself =="
 
 set -l n1 (mktemp -d)

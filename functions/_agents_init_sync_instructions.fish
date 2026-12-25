@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # DEPENDENCIES
-#   _agents_init_path_is_protected, _agents_init_stub
+#   _agents_init_path_is_protected, _agents_init_link_is_protected,
+#   _agents_init_stub
 #
 # CLASSIFICATION
 #   self-limiting(rm,mkdir), bypasses-shadow(mv)
@@ -23,6 +24,10 @@
 #   _agents_init_path_is_protected). Such a file is never adopted,
 #   relinked, or removed: whenever steps 2 or 4 find one, they leave that
 #   directory's instruction files exactly as they are and warn on stderr.
+#   The same goes for an AGENTS.md symlink the project tracks and that does
+#   not point into AGENTS/ (see _agents_init_link_is_protected). A CLAUDE.md
+#   symlink of that kind is kept too, but does not hold up the rest of the
+#   directory: it holds no content of its own.
 #
 #   Four states of <rel> are handled, in order, so later steps only ever
 #   see a settled mirror:
@@ -43,7 +48,8 @@
 #   3. Any CLAUDE.md still left in the mirror once AGENTS.md is settled
 #      (belt-and-suspenders past step 1) is removed.
 #   4. The project-level AGENTS.md symlink is (re)created if missing or
-#      stale, and any CLAUDE.md left at the project level is removed. A
+#      stale, and any CLAUDE.md left at the project level is removed,
+#      except a tracked symlink as above. A
 #      real project-level file found here (written after the mirror
 #      settled) is checked for protection first, as in 2 -- a protected
 #      one is left alone even if byte-identical to the mirror. An
@@ -117,6 +123,13 @@ function _agents_init_sync_instructions --argument-names root agents_dir rel
             end
             echo "→ Renamed $mirror_rel/CLAUDE.md → AGENTS.md"
         end
+    end
+
+    # A tracked AGENTS.md link is the project's own decision about where its
+    # instructions live; repointing it would change a tracked file.
+    if _agents_init_link_is_protected "$root" "$proj_agents"
+        echo "_agents_init_sync_instructions: $disp_agents is a symlink tracked by git; leaving this directory's instruction files untouched" >&2
+        return 0
     end
 
     # ── 2: adopt real project-level files, only if the mirror has none yet ──
@@ -229,6 +242,7 @@ function _agents_init_sync_instructions --argument-names root agents_dir rel
     end
 
     if test -e "$proj_claude" -o -L "$proj_claude"
+        and not _agents_init_link_is_protected "$root" "$proj_claude"
         rm -f "$proj_claude"
         or begin
             echo "_agents_init_sync_instructions: could not remove $proj_claude" >&2

@@ -28,7 +28,10 @@
 #   A real instruction file that the project deliberately tracks -- in
 #   git's index, in a project whose .gitignore is non-empty -- is left
 #   exactly where it is, with a warning, rather than moved into AGENTS/ and
-#   replaced by a symlink. See _agents_init_path_is_protected.
+#   replaced by a symlink. See _agents_init_path_is_protected. A tracked
+#   symlink that does not point into AGENTS/ (CLAUDE.md -> AGENTS.md, say) is
+#   the project's own too, and is neither removed nor repointed. See
+#   _agents_init_link_is_protected.
 #
 #   Scaffolding runs only inside a git repository, or in a directory that
 #   already has an AGENTS.md, CLAUDE.md, or AGENTS/. Elsewhere it is a
