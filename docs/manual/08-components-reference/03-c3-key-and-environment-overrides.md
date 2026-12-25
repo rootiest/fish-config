@@ -15,6 +15,7 @@ all of them.
     EDITOR=nvim               nvim fallback to vi for git commit, etc.
     GPG_TTY                   Sets GPG_TTY to current terminal tty (only when one exists)
     CLAUDE_CODE_NO_FLICKER=1  Suppresses terminal flicker in Claude Code
+    Tool homes                CARGO_HOME, GNUPGHOME, etc. on XDG paths for new tools
     MANPAGER=bat pipeline     man pages rendered with syntax highlighting
     CDPATH=. ~/projects ~     bare dir names resolve against ~/projects and ~
     Bang-bang system          ! and $ keys expand history; !^, !*, !-N, !?str?,
@@ -51,7 +52,9 @@ the Bash fallback on Enter, the listing on an empty Enter, and
 
 ## environment
 
-`$PATH`, `$PAGER`/`$EDITOR`/`$GPG_TTY`, `$CLAUDE_CODE_NO_FLICKER`, and `$CDPATH`.
+`$PATH`, `$PAGER`/`$EDITOR`/`$GPG_TTY`, `$CLAUDE_CODE_NO_FLICKER`, `$CDPATH`,
+and the XDG tool homes (`$CARGO_HOME`, `$GNUPGHOME`, ...) of tools that have no
+data yet; an XDG directory already in use stays exported either way.
 
 ## prompt
 

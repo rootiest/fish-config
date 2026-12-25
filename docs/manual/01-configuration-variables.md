@@ -30,9 +30,27 @@ Tools that respect XDG are directed to these paths rather than polluting `$HOME`
 | `RUSTUP_HOME` | `$XDG_DATA_HOME/rustup` |
 | `GOPATH` | `$XDG_DATA_HOME/go` |
 | `BUN_INSTALL` | `$XDG_DATA_HOME/bun` |
+| `ANDROID_USER_HOME` | `$XDG_DATA_HOME/android` |
 | `NPM_CONFIG_PREFIX` | `$XDG_DATA_HOME/npm-global` |
+| `NPM_CONFIG_USERCONFIG` | `$XDG_CONFIG_HOME/npm/npmrc` |
 | `GNUPGHOME` | `$XDG_CONFIG_HOME/gnupg` |
 | `WAKATIME_HOME` | `$XDG_CONFIG_HOME/wakatime` |
+| `CODEIUM_HOME` | `$XDG_CONFIG_HOME/codeium` |
+| `NVIDIA_SETTINGS_RW_CONFIG_FILE` | `$XDG_CONFIG_HOME/nvidia/settings` |
+| `WGETRC` | `$XDG_CONFIG_HOME/wget/wgetrc`, only when that file exists |
+
+A tool that already keeps data in its default place keeps using it: when
+`~/.cargo` exists and `$XDG_DATA_HOME/cargo` does not, `CARGO_HOME` stays unset,
+and the same goes for `~/.rustup`, `~/go`, `~/.bun`, `~/.android`, `~/.npmrc`,
+`~/.gnupg`, `~/.wakatime.cfg`, `~/.codeium` and `~/.nvidia-settings-rc`.
+`NPM_CONFIG_PREFIX` stays unset when npm reads `~/.npmrc` and that file sets a
+`prefix`. To switch such a tool to the XDG path, move its directory there and
+open a new shell. When both exist, the XDG path is used.
+
+On a machine with neither, the XDG path is exported, and the `gnupg` directory is
+created with mode 700, since `gpg` does not create it. That part belongs to the
+C3 environment sub-category: with `__fish_config_op_overrides_environment` off,
+only XDG paths that already exist are exported.
 
 ## Editor and Pager
 
@@ -104,7 +122,7 @@ plugins, and the output of external tools that colour themselves. Export it from
 |---|---|---|
 | `GPG_TTY` | `$(tty)` | ensures GPG passphrase prompts work; interactive shells with a tty only |
 | `CLAUDE_CODE_NO_FLICKER` | `1` | suppress terminal flicker in Claude Code (C3 overrides) |
-| `CDPATH` | `. ~/projects ~` | |
+| `CDPATH` | `. ~/projects ~` | interactive shells only and not exported, so scripts and other programs never see it |
 | `__fish_ctrl_arrow_motion` | (unset → token) | set `-U` to `word` for Ctrl+Left/Right stops at each `/` and `.` (see Section 3, Key Bindings) |
 | `__fish_empty_enter_git` | (unset → on) | set `-U` to `off` to drop `git status -sb` from the empty-Enter listing in git repos (see Section 3, Key Bindings) |
 

@@ -15,6 +15,7 @@
 set -g __fish_config_op_registry_keys \
     "__auto_source_fallback_venv:" \
     "__fish_config_sync_logging:" \
+    "__fish_config_tool_home:" \
     "__fish_user_dots_link:" \
     "_agents_vault_bgpush:" \
     "_zellij_dump_log:" \
@@ -81,12 +82,14 @@ set -g __fish_config_op_registry_keys \
     "upgrade:" \
     "wakatime:wakatime-autoexec" \
     "wakatime:wakatime-hook" \
+    "wget:" \
     "yt-dlp:" \
     "zoxide:"
 
 set -g __fish_config_op_registry_values \
     autoexec/venv \
     logging/terminal-capture \
+    overrides/environment \
     autoexec/sync \
     autoexec/sync \
     logging/multiplexer-capture \
@@ -153,5 +156,6 @@ set -g __fish_config_op_registry_values \
     integrations/pkg-upgrade \
     autoexec/telemetry \
     integrations/notifications \
+    aliases/filesystem \
     aliases/network \
     aliases/filesystem

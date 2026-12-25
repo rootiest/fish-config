@@ -314,8 +314,8 @@ Use this file for paths and variables that are specific to one machine — thing
 ```fish
 # ~/.config/.user-dots/fish/local.fish
 
-# CDPATH — directories searched by cd
-set -gx CDPATH . /home/youruser/projects /home/youruser
+# CDPATH — directories searched by cd (-u: never exported to scripts)
+set -gu CDPATH . /home/youruser/projects /home/youruser
 
 # Path to your shared .gitignore boilerplate (used by `gi -b` / `gi` default)
 set -gx GITIGNORE_BOILERPLATE ~/.config/git/gitignore_boilerplate

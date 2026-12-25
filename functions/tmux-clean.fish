@@ -11,8 +11,8 @@
 #   tmux-clean
 #
 # DESCRIPTION
-#   Kills all detached (unattached) tmux sessions, leaving any currently
-#   attached sessions running.
+#   Kills all detached tmux sessions. A session that any client is attached
+#   to keeps running, however many clients it has.
 #
 # EXIT STATUS
 #   0  Detached sessions killed, or none found
@@ -21,7 +21,7 @@
 #
 # EXAMPLE
 #   tmux-clean
-function tmux-clean --description 'Kill all tmux sessions except the current one'
+function tmux-clean --description 'Kill all detached tmux sessions'
     __fish_help_header (status current-function) $argv; and return 0
     __fish_no_args (status current-function) $argv; or return
 
@@ -31,13 +31,16 @@ function tmux-clean --description 'Kill all tmux sessions except the current one
         return 1
     end
 
-    # Get a list of all session names that are NOT currently attached
-    set sessions (tmux list-sessions -F '#{session_name} #{session_attached}' | string match -rv ' 1$' | string split -f1 ' ')
+    # session_attached counts clients, so anything but 0 is in use. It comes
+    # first because a name may contain spaces.
+    set -l sessions (tmux list-sessions -F '#{session_attached} #{session_id} #{session_name}' | string match -r '^0 .*')
 
-    if test -n "$sessions"
+    if set -q sessions[1]
         for session in $sessions
-            echo "Stopping session: $session"
-            tmux kill-session -t "$session"
+            set -l fields (string split -m2 ' ' -- $session)
+            echo "Stopping session: $fields[3]"
+            # By id: -t with a name also matches prefixes and patterns.
+            tmux kill-session -t "$fields[2]"
         end
         echo "Clean-up complete."
     else

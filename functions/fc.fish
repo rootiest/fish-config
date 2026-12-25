@@ -15,15 +15,17 @@
 #   prefix -- in $EDITOR, then executes the result. Bash-style fc
 #   behaviour. $EDITOR may carry arguments (e.g. "code --wait"); falls back
 #   to vi when unset. Multi-line commands keep their newlines, the scratch
-#   file is private (mode 600) and always removed, and an empty buffer
-#   aborts without executing.
+#   file is private (mode 600) and always removed. An empty buffer, or an
+#   editor that exits with an error (:cq in vim), aborts without executing.
+#   Earlier fc calls are never offered for editing.
 #
 # ARGUMENTS
-#   command_prefix   Search history for the newest command matching this
+#   command_prefix   Edit the newest command that starts with this
 #
 # EXIT STATUS
 #   0  The edited command was queued for execution
-#   1  History lookup found nothing, or the buffer was left empty
+#   1  History lookup found nothing, the editor failed, or the buffer was
+#      left empty
 #
 # EXAMPLE
 #   fc
@@ -39,15 +41,15 @@ function fc --description 'Edit and execute the last command (Bash-style fc)'
         return 1
     end
 
-    # --null keeps multi-line history entries in one piece.
+    # The newest entry that is not itself an fc call. --null keeps
+    # multi-line history entries in one piece.
+    set -l search
+    set -q argv[1]; and set search search --prefix -- "$argv"
     set -l entry
-    if count $argv >/dev/null
-        # Search for a specific previous command
-        set entry (builtin history search --max=1 --null "$argv" | string split0 -n)
-    else
-        # Grab the last 2 commands, then take the 2nd one (the one before 'fc')
-        # This avoids the --skip flag entirely
-        set entry (builtin history --max=2 --null | string split0 -f2)
+    builtin history --null --max=100 $search | while read -lz candidate
+        string match -rq '^fc(\s|$)' -- $candidate; and continue
+        set entry $candidate
+        break
     end
 
     # Only open the editor if we actually got a command
@@ -62,7 +64,11 @@ function fc --description 'Edit and execute the last command (Bash-style fc)'
     set -l editor
     echo $EDITOR | read -at editor
     set -q editor[1]; or set editor vi
-    $editor $tmpfile
+    if not $editor $tmpfile
+        command rm -f $tmpfile
+        echo "fc: Aborted (editor failed)" >&2
+        return 1
+    end
 
     set -l lines (cat $tmpfile)
     command rm -f $tmpfile
