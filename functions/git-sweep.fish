@@ -242,10 +242,15 @@ function git-sweep --description 'Sync the default branch and delete merged or o
     # in one worktree only, so when another one has the default branch, detach
     # here at its newest commit. A branch git cannot leave is kept, and the
     # other deletions go on.
-    if contains -- $current $local_del
+    # $current is quoted because it is empty on a detached HEAD.
+    if contains -- "$current" $local_del
         set -l keep_reason
         set -l dirty (git status --porcelain --untracked-files=no)
         set -l default_wt (git for-each-ref --format='%(worktreepath)' refs/heads/$default)
+        # A bare repository's HEAD names a branch without checking it out.
+        if test -n "$default_wt"; and test "$(git -C $default_wt rev-parse --is-bare-repository 2>/dev/null)" = true
+            set default_wt
+        end
         if set -q dirty[1]
             set keep_reason "tracked files have uncommitted changes"
         else if test -n "$default_wt"

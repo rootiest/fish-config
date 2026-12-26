@@ -873,6 +873,9 @@ begin
     check "git-sweep: the main worktree stays on main" main (git -C $main_wt branch --show-current)
     check "git-sweep: the main worktree's commit is left alone" $main_sha (git -C $main_wt rev-parse HEAD)
     check "git-sweep: the main worktree stays clean" "" (git -C $main_wt status --porcelain)
+    set -l again (git-sweep 2>&1)
+    check "git-sweep: a second run on no branch exits 0" 0 $status
+    check "git-sweep: a second run on no branch prints no errors" false (string match -q '*contains:*' -- $again; and echo true; or echo false)
     builtin cd $prev_pwd
 end
 
@@ -890,6 +893,27 @@ begin
     check "git-sweep: linked worktree with main free exits 0" 0 $status
     check "git-sweep: linked worktree switches to a free main" main (git branch --show-current)
     check "git-sweep: linked worktree fast-forwards a free main" (git rev-parse origin/main) (git rev-parse main)
+    builtin cd $prev_pwd
+end
+
+# A bare repository names the default branch in its HEAD but has no files
+# checked out, so its worktrees can still use that branch.
+begin
+    reset_mocks
+    set -l prev_pwd $PWD
+    sweep_fixture
+    set -l dir (mktemp -d)
+    set -ga TMPDIRS $dir
+    git clone -q --bare (git remote get-url origin) $dir/bare.git
+    builtin cd $dir/bare.git
+    git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+    git fetch -q origin 2>/dev/null
+    git worktree add -q $dir/linked r-merged 2>/dev/null
+    builtin cd $dir/linked
+    git-sweep --local-only >/dev/null 2>&1
+    check "git-sweep: worktree of a bare repository exits 0" 0 $status
+    check "git-sweep: worktree of a bare repository switches to main" main (git branch --show-current)
+    check "git-sweep: worktree of a bare repository deletes its branch" false (has_local r-merged)
     builtin cd $prev_pwd
 end
 
