@@ -29,6 +29,7 @@
 # The warm-up start runs with C2 auto-exec off so first-run never reaches for
 # the network; the timed starts then run with the config exactly as shipped.
 
+set -g suite_leaves_config_alone 1
 source (realpath (dirname (status filename)))/lib.fish
 
 set -g budget_ms 200

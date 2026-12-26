@@ -10,7 +10,7 @@
 #
 # Runs isolated (no `# MODE:` marker, which means isolated).
 #
-# Usage: fish tests/test-agents-init.fish
+# Usage: see CONTRIBUTING.md § Testing (runs in throwaway folders only)
 
 source (realpath (dirname (status filename)))/lib.fish
 set -p fish_function_path $repo_root/functions

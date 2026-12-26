@@ -6,7 +6,7 @@
 # own throwaway git repos and directories under mktemp; nothing touches the
 # live vault, ~/.claude, or this checkout.
 #
-# Usage: fish tests/test-agents-vault.fish
+# Usage: see CONTRIBUTING.md § Testing (runs in throwaway folders only)
 
 source (realpath (dirname (status filename)))/lib.fish
 set -p fish_function_path $repo_root/functions

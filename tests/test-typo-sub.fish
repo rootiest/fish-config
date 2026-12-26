@@ -8,6 +8,9 @@
 # exist only in a loaded interactive config, hence in-session. History
 # lives in the sandbox HOME, so appending to it here is safe.
 
+# Started by hand there is no lib.fish yet; it stops a run on the real config.
+set -q TESTS_RUN; or source (realpath (dirname (status filename)))/lib.fish
+
 section "typo_sub: abbreviation wiring"
 
 set -l def (abbr --show | string match -r -- '.* -- typo_sub$')
