@@ -816,6 +816,19 @@ checks, `--pull` refreshes the image, and `--image` points at another one.
    a copy of the config, never this checkout, since it doubles as a real
    `~/.config/fish`.
 
+To run one suite by hand, give it throwaway directories, as the runner does:
+
+```fish
+env XDG_CONFIG_HOME=(mktemp -d) XDG_DATA_HOME=(mktemp -d) \
+    fish --no-config tests/test-<area>.fish
+```
+
+`tests/lib.fish` stops a suite with exit status 2 when fish's config directory
+is not in the temporary directory, so a plain `fish tests/test-<area>.fish`
+never touches your real `~/.config/fish`. A suite that only reads the
+repository can opt out with `set -g suite_leaves_config_alone 1` above the line
+that sources `lib.fish`.
+
 Three suites are repository lints rather than behavior tests:
 `tests/test-license-headers.fish` (see [Vendored files](#vendored-files));
 `tests/test-invisible-unicode.fish`, which fails on any tracked text file

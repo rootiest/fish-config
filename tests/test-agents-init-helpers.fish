@@ -15,7 +15,7 @@
 # sentinel directory that must come through untouched, and every symlink
 # they create is checked to resolve inside its own project.
 #
-# Usage: fish tests/test-agents-init-helpers.fish
+# Usage: see CONTRIBUTING.md § Testing (runs in throwaway folders only)
 
 source (realpath (dirname (status filename)))/lib.fish
 source (realpath (dirname (status filename)))/old-agents-stubs.fish

@@ -12,6 +12,7 @@
 # Runs isolated (no `# MODE:` marker). Pure text inspection plus a mktemp -d
 # sandbox for the negative cases.
 
+set -g suite_leaves_config_alone 1
 source (realpath (dirname (status filename)))/lib.fish
 
 # The byte sequences, as a PCRE matched in the C locale so it works on raw

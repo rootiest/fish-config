@@ -13,6 +13,7 @@
 #
 # Runs isolated (no `# MODE:` marker).
 
+set -g suite_leaves_config_alone 1
 source (realpath (dirname (status filename)))/lib.fish
 
 # Tracked shell scripts, relative to the repo root. Vendored fish plugins and

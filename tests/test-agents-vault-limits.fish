@@ -9,7 +9,7 @@
 # opt-in freshness paths for an AGENTS/ sub-repo with an upstream. Every
 # fixture lives under mktemp; no test touches the network or the real home.
 #
-# Usage: fish tests/test-agents-vault-limits.fish
+# Usage: see CONTRIBUTING.md § Testing (runs in throwaway folders only)
 
 source (realpath (dirname (status filename)))/lib.fish
 set -p fish_function_path $repo_root/functions

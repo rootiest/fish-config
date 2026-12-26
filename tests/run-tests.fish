@@ -318,8 +318,13 @@ if test (count $session_suites) -gt 0
         set -a srcs "source $s;"
     end
 
+    # lib.fish accepts a config folder only where `mktemp -d` puts one, so
+    # the session must agree with this process on where that is.
+    set -l tmpdir_env
+    test -n "$TMPDIR"; and set tmpdir_env TMPDIR=$TMPDIR
+
     set -l err_file (mktemp)
-    env -i \
+    env -i $tmpdir_env \
         HOME=$sandbox/home \
         XDG_CONFIG_HOME=$sandbox/xdgcfg \
         PATH="$PATH" \

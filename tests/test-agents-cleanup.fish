@@ -10,7 +10,7 @@
 #
 # Runs isolated (no `# MODE:` marker, which means isolated).
 #
-# Usage: fish tests/test-agents-cleanup.fish
+# Usage: see CONTRIBUTING.md § Testing (runs in throwaway folders only)
 
 source (realpath (dirname (status filename)))/lib.fish
 source (realpath (dirname (status filename)))/old-agents-stubs.fish

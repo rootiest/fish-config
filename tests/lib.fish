@@ -29,6 +29,25 @@ else
     set -g repo_root (realpath (dirname (status filename))/..)
 end
 
+# Suites write below $__fish_config_dir and rely on fish's own state being
+# throwaway. The driver points fish at a `mktemp -d` folder; a suite started
+# by hand would get the real config folder, so stop it here. A suite that
+# only reads the repository opts out with this line before sourcing lib.fish:
+#
+#     set -g suite_leaves_config_alone 1
+#
+# `exec` because `exit` in a sourced file only leaves that file.
+if not set -qg suite_leaves_config_alone
+    set -l tmp_root /tmp
+    test -n "$TMPDIR"; and set tmp_root $TMPDIR
+    if not string match -q -- (path resolve -- $tmp_root)'/*' (path resolve -- $__fish_config_dir)
+        echo "tests: refusing to run against $__fish_config_dir, which is not a temporary folder." >&2
+        echo "Run every suite with: fish tests/run-tests.fish" >&2
+        echo "Run one suite with:   env XDG_CONFIG_HOME=(mktemp -d) XDG_DATA_HOME=(mktemp -d) fish --no-config tests/test-<area>.fish" >&2
+        exec sh -c 'exit 2'
+    end
+end
+
 function section
     echo ""
     echo "== $argv[1] =="

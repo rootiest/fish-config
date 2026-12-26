@@ -11,6 +11,7 @@
 # parsed from the real files, never hardcoded here. Read-only: no network, no
 # Fisher, no writes.
 
+set -g suite_leaves_config_alone 1
 source (realpath (dirname (status filename)))/lib.fish
 
 set -l plugins_file $repo_root/fish_plugins

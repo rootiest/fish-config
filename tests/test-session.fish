@@ -9,6 +9,9 @@
 # ones that genuinely need a loaded config; anything testable against a
 # single function belongs in an isolated suite instead.
 
+# Started by hand there is no lib.fish yet; it stops a run on the real config.
+set -q TESTS_RUN; or source (realpath (dirname (status filename)))/lib.fish
+
 section "session: environment"
 
 check "XDG vars are all set" true (test -n "$XDG_CONFIG_HOME" -a -n "$XDG_CACHE_HOME" -a -n "$XDG_DATA_HOME" -a -n "$XDG_STATE_HOME"; and echo true; or echo false)
