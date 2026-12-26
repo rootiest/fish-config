@@ -850,6 +850,73 @@ begin
     builtin cd $prev_pwd
 end
 
+# In a linked worktree the default branch is usually checked out in the main
+# one, and git allows a branch in one work tree only.
+begin
+    reset_mocks
+    set -l prev_pwd $PWD
+    sweep_fixture
+    set -l main_wt $PWD
+    set -l main_sha (git rev-parse main)
+    set -l wt (mktemp -d)
+    set -ga TMPDIRS $wt
+    git worktree add -q $wt/linked r-merged 2>/dev/null
+    builtin cd $wt/linked
+    set -l out (git-sweep 2>&1)
+    check "git-sweep: linked worktree exits 0" 0 $status
+    check "git-sweep: linked worktree says it detached" true (string match -q "*'main' is checked out in*detached*" -- $out; and echo true; or echo false)
+    check "git-sweep: linked worktree is on no branch" "" (git branch --show-current)
+    check "git-sweep: linked worktree is at origin/main" (git rev-parse origin/main) (git rev-parse HEAD)
+    check "git-sweep: linked worktree's own local branch is deleted" false (has_local r-merged)
+    check "git-sweep: linked worktree's own remote branch is deleted" false (has_remote r-merged)
+    check "git-sweep: linked worktree still sweeps other branches" "false false" (has_local r-squash)" "(has_remote r-squash)
+    check "git-sweep: the main worktree stays on main" main (git -C $main_wt branch --show-current)
+    check "git-sweep: the main worktree's commit is left alone" $main_sha (git -C $main_wt rev-parse HEAD)
+    check "git-sweep: the main worktree stays clean" "" (git -C $main_wt status --porcelain)
+    builtin cd $prev_pwd
+end
+
+# A linked worktree uses the default branch when no other one has it.
+begin
+    reset_mocks
+    set -l prev_pwd $PWD
+    sweep_fixture
+    set -l wt (mktemp -d)
+    set -ga TMPDIRS $wt
+    git switch -q wip
+    git worktree add -q $wt/linked r-merged 2>/dev/null
+    builtin cd $wt/linked
+    git-sweep --local-only >/dev/null 2>&1
+    check "git-sweep: linked worktree with main free exits 0" 0 $status
+    check "git-sweep: linked worktree switches to a free main" main (git branch --show-current)
+    check "git-sweep: linked worktree fast-forwards a free main" (git rev-parse origin/main) (git rev-parse main)
+    builtin cd $prev_pwd
+end
+
+# A current branch git cannot leave (an untracked file is in the way) is kept;
+# the rest is still swept.
+begin
+    reset_mocks
+    set -l prev_pwd $PWD
+    sweep_fixture
+    git merge -q --ff-only origin/main
+    git switch -q -c r-stuck r-merged~1
+    git commit -q --allow-empty -m stuck
+    git switch -q main
+    git merge -q --no-ff -m "merge r-stuck" r-stuck
+    git push -q origin main 2>/dev/null
+    git switch -q r-stuck
+    set -l blocker (git diff --name-only --diff-filter=A r-stuck main)[1]
+    echo mine >$blocker
+    set -l out (git-sweep --local-only 2>&1)
+    check "git-sweep: a branch it cannot leave exits 0" 0 $status
+    check "git-sweep: a branch it cannot leave is reported" true (string match -q "*Keeping current branch 'r-stuck'*" -- $out; and echo true; or echo false)
+    check "git-sweep: a branch it cannot leave is kept" "r-stuck true" (git branch --show-current)" "(has_local r-stuck)
+    check "git-sweep: a branch it cannot leave stops nothing else" false (has_local r-squash)
+    check "git-sweep: the file in the way is untouched" mine (cat $blocker)
+    builtin cd $prev_pwd
+end
+
 # git-clean: deprecated, runs git-sweep --local-only.
 begin
     reset_mocks

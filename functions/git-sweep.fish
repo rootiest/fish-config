@@ -39,10 +39,14 @@
 #   still exists. Unmerged remote branches are never deleted, even with -f.
 #
 #   If the current branch is deleted, git-sweep switches to the default
-#   branch first; if tracked files have uncommitted changes, it keeps the
-#   branch instead. If the fetch fails, it carries on offline against the
-#   last fetched state and skips remote deletion: anything merged into a
-#   stale <remote>/<default> is merged into the current one too.
+#   branch first. In a linked worktree, when the default branch is checked
+#   out in another one, it detaches this worktree at <remote>/<default>
+#   instead and leaves the other alone. The branch is kept if tracked files
+#   have uncommitted changes, or if git refuses to switch.
+#
+#   If the fetch fails, git-sweep carries on offline against the last
+#   fetched state and skips remote deletion: anything merged into a stale
+#   <remote>/<default> is merged into the current one too.
 #
 #   Every local deletion prints the branch's last commit, so it can be
 #   restored with git branch <name> <sha>.
@@ -234,16 +238,36 @@ function git-sweep --description 'Sync the default branch and delete merged or o
     end
 
     #   ──────── Execute ────────
-    # Leave the current branch first if it is going away.
+    # Leave the current branch first if it is going away. git allows a branch
+    # in one worktree only, so when another one has the default branch, detach
+    # here at its newest commit. A branch git cannot leave is kept, and the
+    # other deletions go on.
     if contains -- $current $local_del
+        set -l keep_reason
         set -l dirty (git status --porcelain --untracked-files=no)
+        set -l default_wt (git for-each-ref --format='%(worktreepath)' refs/heads/$default)
         if set -q dirty[1]
-            echo "$c_warn""Keeping current branch '$current': tracked files have uncommitted changes.$c_reset" >&2
-            set -e local_del[(contains -i -- $current $local_del)]
-        else if git show-ref --verify --quiet refs/heads/$default
-            git switch --quiet $default; and set current $default
+            set keep_reason "tracked files have uncommitted changes"
+        else if test -n "$default_wt"
+            if git switch --quiet --detach $base
+                set current
+                echo "$c_dim""'$default' is checked out in $default_wt; detached this worktree at "(string replace -r -- '^refs/(remotes|heads)/' '' $base)".$c_reset"
+            else
+                set keep_reason "could not switch away from it"
+            end
         else
-            git switch --quiet --track -c $default $base; and set current $default
+            set -l target $default
+            git show-ref --verify --quiet refs/heads/$default
+            or set target --track -c $default $base
+            if git switch --quiet $target
+                set current $default
+            else
+                set keep_reason "could not switch away from it"
+            end
+        end
+        if test -n "$keep_reason"
+            echo "$c_warn""Keeping current branch '$current': $keep_reason.$c_reset" >&2
+            set -e local_del[(contains -i -- $current $local_del)]
         end
     end
 
